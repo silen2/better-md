@@ -2,7 +2,10 @@
 
 mod workspace;
 
-use workspace::{read_text_file, scan_workspace, search_workspace, startup_file};
+use workspace::{
+    create_workspace_entry, delete_workspace_entry, read_text_file, rename_workspace_entry,
+    scan_workspace, search_workspace, startup_file, write_text_file,
+};
 
 fn main() {
     tauri::Builder::default()
@@ -11,6 +14,10 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             scan_workspace,
             read_text_file,
+            write_text_file,
+            create_workspace_entry,
+            rename_workspace_entry,
+            delete_workspace_entry,
             search_workspace,
             startup_file
         ])

@@ -26,6 +26,8 @@ describe("FileSidebar", () => {
         onLocate={vi.fn()}
         onToggleNode={vi.fn()}
         onOpen={vi.fn()}
+        onActions={vi.fn()}
+        onNew={vi.fn()}
         onToggleCollapsed={onToggleCollapsed}
         t={t}
       />,

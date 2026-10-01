@@ -5,6 +5,7 @@ import {
   LocateFixed,
   PanelLeftClose,
   PanelLeftOpen,
+  Plus,
 } from "lucide-react";
 import type { FileNode, FileKind } from "../domain/types";
 import type { Translator } from "../i18n";
@@ -26,6 +27,8 @@ type FileSidebarProps = {
   onLocate: () => void;
   onToggleNode: (path: string) => void;
   onOpen: (node: FileNode) => void;
+  onActions: (node: FileNode) => void;
+  onNew: () => void;
   onToggleCollapsed: () => void;
   t: Translator;
 };
@@ -54,13 +57,15 @@ export function FileSidebar({
   onLocate,
   onToggleNode,
   onOpen,
+  onActions,
+  onNew,
   onToggleCollapsed,
   t,
 }: FileSidebarProps) {
   return (
     <aside className={sidebarCollapsed ? "collapsed" : ""}>
       <header>
-        <strong>{t("项目")}</strong>
+        <strong>{t("项目")}</strong><button className="icon-button" title={t("新建")} aria-label={t("新建")} onClick={onNew}><Plus size={15} /></button>
         <span className="spacer" />
         <span className="sidebar-tools">
           <span className="sidebar-tool-group">
@@ -94,7 +99,7 @@ export function FileSidebar({
           </div>
         </div>
       )}
-      <FileTree nodes={nodes} expanded={expanded} onToggle={onToggleNode} onOpen={onOpen} activePath={activePath} />
+      <FileTree nodes={nodes} expanded={expanded} onToggle={onToggleNode} onOpen={onOpen} onActions={onActions} activePath={activePath} />
       <button className="collapse-handle" title={t(sidebarCollapsed ? "展开文件栏" : "收纳文件栏")} aria-label={t(sidebarCollapsed ? "展开文件栏" : "收纳文件栏")} onClick={onToggleCollapsed}>
         {sidebarCollapsed ? <PanelLeftOpen size={15} strokeWidth={2} /> : <PanelLeftClose size={15} strokeWidth={2} />}
       </button>

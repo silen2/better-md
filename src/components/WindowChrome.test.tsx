@@ -14,7 +14,7 @@ describe("WindowChrome", () => {
   it("opens the main menu and settings through its callbacks", () => {
     const onMenu = vi.fn();
     const onSettings = vi.fn();
-    render(<WindowChrome menuOpen={false} onMenu={onMenu} onSettings={onSettings} t={t} />);
+    render(<WindowChrome menuOpen={false} onMenu={onMenu} onSettings={onSettings} onClose={vi.fn()} t={t} />);
     fireEvent.click(screen.getByRole("button", { name: "主菜单" }));
     fireEvent.click(screen.getByRole("button", { name: "设置" }));
     expect(onMenu).toHaveBeenCalledOnce();

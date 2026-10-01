@@ -6,10 +6,11 @@ type WindowChromeProps = {
   menuOpen: boolean;
   onMenu(): void;
   onSettings(): void;
+  onClose(): void;
   t(key: string): string;
 };
 
-export function WindowChrome({ menuOpen, onMenu, onSettings, t }: WindowChromeProps) {
+export function WindowChrome({ menuOpen, onMenu, onSettings, onClose, t }: WindowChromeProps) {
   const control = async (action: "minimize" | "maximize" | "close") => {
     if (!isDesktopRuntime()) return;
     const appWindow = currentDesktopWindow();
@@ -33,7 +34,7 @@ export function WindowChrome({ menuOpen, onMenu, onSettings, t }: WindowChromePr
         <button className="chrome-settings" title={t("设置")} aria-label={t("设置")} onClick={onSettings}><Settings size={15} strokeWidth={1.8} /></button>
         <button title={t("最小化")} aria-label={t("最小化")} onClick={() => void control("minimize")}>−</button>
         <button title={t("最大化或还原")} aria-label={t("最大化或还原")} onClick={() => void control("maximize")}>□</button>
-        <button className="close-window" title={t("关闭窗口")} aria-label={t("关闭窗口")} onClick={() => void control("close")}>×</button>
+        <button className="close-window" title={t("关闭窗口")} aria-label={t("关闭窗口")} onClick={onClose}>×</button>
       </div>
     </div>
   );

@@ -14,6 +14,22 @@ export function invokeCommand<T>(command: string, payload?: Record<string, unkno
   return invoke<T>(command, payload);
 }
 
+export function writeWorkspaceTextFile(root: string, path: string, content: string) {
+  return invokeCommand<void>("write_text_file", { root, path, content });
+}
+
+export function createWorkspaceEntry(root: string, path: string, isDir: boolean) {
+  return invokeCommand<void>("create_workspace_entry", { root, path, isDir });
+}
+
+export function renameWorkspaceEntry(root: string, path: string, newName: string) {
+  return invokeCommand<string>("rename_workspace_entry", { root, path, newName });
+}
+
+export function deleteWorkspaceEntry(root: string, path: string) {
+  return invokeCommand<void>("delete_workspace_entry", { root, path });
+}
+
 export function currentDesktopWindow() {
   return getCurrentWindow();
 }

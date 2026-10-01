@@ -41,6 +41,7 @@ import { parseCsvTable, serializeCsv } from "./domain/csv";
 import { transformJson as applyJsonTransform } from "./domain/json";
 import { appendHistory, currentHistoryValue, moveHistory } from "./domain/history";
 import { createDocumentSession } from "./application/documentSession";
+import { isDocumentDirty } from "./application/documentState";
 import { findInText } from "./domain/search";
 import { canRecordShortcut, normaliseShortcut } from "./domain/shortcuts";
 import type {
@@ -56,9 +57,13 @@ import {
   checkForDesktopUpdate,
   chooseWorkspaceDirectory,
   createEditorWindow,
+  createWorkspaceEntry,
   currentDesktopWindow,
+  deleteWorkspaceEntry,
   invokeCommand,
   isDesktopRuntime,
+  renameWorkspaceEntry,
+  writeWorkspaceTextFile,
 } from "./infrastructure/tauri";
 import {
   clampAppearance,
@@ -86,12 +91,22 @@ import { SettingsDialog } from "./components/SettingsDialog";
 import { SearchDialog } from "./components/SearchDialog";
 import { ErrorDialog } from "./components/ErrorDialog";
 import { EditorToolbar } from "./components/EditorToolbar";
+import { UnsavedChangesDialog } from "./components/UnsavedChangesDialog";
+import { WorkspaceEntryDialog, type EntryKind } from "./components/WorkspaceEntryDialog";
+import { EntryActionsDialog } from "./components/EntryActionsDialog";
+import { DeleteEntryDialog } from "./components/DeleteEntryDialog";
 import { translate } from "./i18n";
 import "./styles.css";
 
 type StartupFile = { path: string; workspace: string };
 type CsvViewMode = "table" | "text";
 type SearchFocus = { path: string; line: number; query: string };
+type PendingFileOpen = {
+  node: Node;
+  recordFileHistory: boolean;
+  historyIndex?: number;
+};
+type EntryDialogState = { mode: "create"; parentPath: string } | { mode: "rename"; node: Node };
 
 const rainbowBracketColors = [
   "#6fa8ff",
@@ -202,6 +217,7 @@ function App() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [current, setCurrent] = useState<Node>();
   const [content, setContent] = useState("");
+  const [savedContent, setSavedContent] = useState("");
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [fileHistory, setFileHistory] = useState<Node[]>([]);
@@ -245,9 +261,17 @@ function App() {
   const [csvViewMode, setCsvViewMode] = useState<CsvViewMode>("table");
   const [csvHasHeader, setCsvHasHeader] = useState(true);
   const [csvToolMessage, setCsvToolMessage] = useState<string>();
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const [pendingFileOpen, setPendingFileOpen] = useState<PendingFileOpen>();
+  const [pendingWindowClose, setPendingWindowClose] = useState(false);
+  const [entryDialog, setEntryDialog] = useState<EntryDialogState>();
+  const [entryActions, setEntryActions] = useState<Node>();
+  const [deleteEntry, setDeleteEntry] = useState<Node>();
   const csvGridRef = useRef<AgGridReact<CsvGridRow>>(null);
   const plainTextEditorRef = useRef<HTMLTextAreaElement>(null);
   const jsonEditorRef = useRef<ReactCodeMirrorRef>(null);
+  const dirtyRef = useRef(false);
+  const allowNativeClose = useRef(false);
   const pendingUpdate = useRef<Awaited<ReturnType<typeof checkForDesktopUpdate>>>(null);
   const [updateStatus, setUpdateStatus] = useState<
     "idle" | "checking" | "available" | "current" | "installing" | "error"
@@ -270,6 +294,8 @@ function App() {
     () => createCsvGridTheme(appearance.fontFamily),
     [appearance.fontFamily],
   );
+  const isDirty = isDocumentDirty(current?.path, content, savedContent);
+  dirtyRef.current = isDirty;
 
   const rescan = useCallback(
     async (folder = root, selected = kinds) => {
@@ -295,6 +321,18 @@ function App() {
     };
     syncMaximized();
     void appWindow.onResized(syncMaximized).then((stop) => {
+      unlisten = stop;
+    });
+    return () => unlisten?.();
+  }, []);
+  useEffect(() => {
+    if (!isDesktopRuntime()) return;
+    let unlisten: (() => void) | undefined;
+    void currentDesktopWindow().onCloseRequested((event) => {
+      if (allowNativeClose.current || !dirtyRef.current) return;
+      event.preventDefault();
+      setPendingWindowClose(true);
+    }).then((stop) => {
       unlisten = stop;
     });
     return () => unlisten?.();
@@ -356,6 +394,11 @@ function App() {
         return;
       }
       const key = normaliseShortcut(event);
+      if (current && key === "Ctrl+S") {
+        event.preventDefault();
+        void saveCurrent();
+        return;
+      }
       if (current && key === "Ctrl+Z" && historyIndex > 0) {
         event.preventDefault();
         setContent(history[historyIndex - 1]);
@@ -387,7 +430,7 @@ function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shortcuts, current, history, historyIndex, recordingShortcut]);
+  }, [shortcuts, current, history, historyIndex, recordingShortcut, content, savedContent, root, saveState]);
   useEffect(() => {
     const openWorkspaceFileLink = (event: MouseEvent) => {
       const anchor = (event.target as Element).closest(
@@ -400,7 +443,7 @@ function App() {
       const extension = supportedFileKind(targetPath);
       if (!extension) return;
       event.preventDefault();
-      void openFile({
+      void requestOpenFile({
         name: targetPath.split(/[\\/]+/).at(-1) ?? targetPath,
         path: targetPath,
         is_dir: false,
@@ -415,7 +458,7 @@ function App() {
     const extension = supportedFileKind(startupPath);
     if (!extension) return;
     didOpenStartupFile.current = true;
-    void openFile({
+    void requestOpenFile({
       name: startupPath.split(/[\\/]+/).at(-1) ?? startupPath,
       path: startupPath,
       is_dir: false,
@@ -474,7 +517,7 @@ function App() {
       next.has(kind) ? next.delete(kind) : next.add(kind);
       return next;
     });
-  const openFile = async (node: Node, recordFileHistory = true) => {
+  const loadFile = async (node: Node, recordFileHistory = true) => {
     try {
       const fileContent = await invokeCommand<string>("read_text_file", {
         path: node.path,
@@ -491,6 +534,8 @@ function App() {
       }
       setCurrent(node);
       setContent(session.content);
+      setSavedContent(session.content);
+      setSaveState("idle");
       setHistory(session.history.entries);
       setHistoryIndex(session.history.index);
       setViewMode(session.viewMode);
@@ -506,6 +551,18 @@ function App() {
       setError(t("无法打开链接文件：{reason}", { reason: String(reason) }));
     }
   };
+  const requestOpenFile = (
+    node: Node,
+    recordFileHistory = true,
+    nextFileHistoryIndex?: number,
+  ) => {
+    if (isDirty && node.path !== current?.path) {
+      setPendingFileOpen({ node, recordFileHistory, historyIndex: nextFileHistoryIndex });
+      return;
+    }
+    if (nextFileHistoryIndex !== undefined) setFileHistoryIndex(nextFileHistoryIndex);
+    void loadFile(node, recordFileHistory);
+  };
   const updateContent = (nextContent: string) => {
     const nextHistory = appendHistory(
       { entries: history, index: historyIndex },
@@ -515,6 +572,98 @@ function App() {
     setContent(nextContent);
     setHistory(nextHistory.entries);
     setHistoryIndex(nextHistory.index);
+  };
+  const saveCurrent = async () => {
+    if (!current || !root || !isDirty) return !isDirty;
+    if (saveState === "saving") return false;
+    setSaveState("saving");
+    try {
+      await writeWorkspaceTextFile(root, current.path, content);
+      setSavedContent(content);
+      setSaveState("saved");
+      window.setTimeout(() => setSaveState("idle"), 1800);
+      return true;
+    } catch (reason) {
+      setSaveState("idle");
+      setError(t("保存失败：{reason}", { reason: String(reason) }));
+      return false;
+    }
+  };
+  const finishWindowClose = () => {
+    if (!isDesktopRuntime()) return;
+    allowNativeClose.current = true;
+    void currentDesktopWindow().close();
+  };
+  const requestWindowClose = () => {
+    if (isDirty) {
+      setPendingWindowClose(true);
+      return;
+    }
+    finishWindowClose();
+  };
+  const continuePendingAction = () => {
+    const pending = pendingFileOpen;
+    setPendingFileOpen(undefined);
+    setPendingWindowClose(false);
+    if (pending) {
+      if (pending.historyIndex !== undefined) setFileHistoryIndex(pending.historyIndex);
+      void loadFile(pending.node, pending.recordFileHistory);
+    } else finishWindowClose();
+  };
+  const saveAndContinue = async () => {
+    if (await saveCurrent()) continuePendingAction();
+  };
+  const entryPath = (parentPath: string, name: string, kind: EntryKind) => {
+    const extension = kind === "text" ? "txt" : kind;
+    const fileName = kind === "folder" || name.toLowerCase().endsWith(`.${extension}`)
+      ? name
+      : `${name}.${extension}`;
+    const separator = parentPath.includes("\\") ? "\\" : "/";
+    return `${parentPath.replace(/[\\/]+$/, "")}${separator}${fileName}`;
+  };
+  const submitEntryDialog = async (name: string, kind: EntryKind) => {
+    if (!root || !entryDialog) return;
+    try {
+      if (entryDialog.mode === "create") {
+        await createWorkspaceEntry(root, entryPath(entryDialog.parentPath, name, kind), kind === "folder");
+      } else {
+        if (entryDialog.node.path === current?.path && isDirty) {
+          setError(t("请先保存或放弃当前文件的更改，再重命名。"));
+          return;
+        }
+        const nextPath = await renameWorkspaceEntry(root, entryDialog.node.path, name);
+        if (entryDialog.node.path === current?.path) {
+          setCurrent({ ...entryDialog.node, path: nextPath, name });
+          setFileHistory((items) => items.map((item) => item.path === entryDialog.node.path ? { ...item, path: nextPath, name } : item));
+        }
+      }
+      setEntryDialog(undefined);
+      await rescan();
+    } catch (reason) {
+      setError(t("文件操作失败：{reason}", { reason: String(reason) }));
+    }
+  };
+  const confirmDeleteEntry = async () => {
+    if (!root || !deleteEntry) return;
+    if (deleteEntry.path === current?.path && isDirty) {
+      setError(t("请先保存或放弃当前文件的更改，再删除。"));
+      return;
+    }
+    try {
+      await deleteWorkspaceEntry(root, deleteEntry.path);
+      if (deleteEntry.path === current?.path) {
+        setCurrent(undefined);
+        setContent("");
+        setSavedContent("");
+        setHistory([]);
+        setHistoryIndex(-1);
+      }
+      setFileHistory((items) => items.filter((item) => item.path !== deleteEntry.path));
+      setDeleteEntry(undefined);
+      await rescan();
+    } catch (reason) {
+      setError(t("文件操作失败：{reason}", { reason: String(reason) }));
+    }
   };
   const undo = () => {
     const nextHistory = moveHistory({ entries: history, index: historyIndex }, -1);
@@ -530,8 +679,7 @@ function App() {
     const nextIndex = fileHistoryIndex + direction;
     const target = fileHistory[nextIndex];
     if (!target) return;
-    setFileHistoryIndex(nextIndex);
-    void openFile(target, false);
+    requestOpenFile(target, false, nextIndex);
   };
   const locateCurrent = () => {
     if (!current) return;
@@ -558,7 +706,7 @@ function App() {
     }
     setPendingSearchFocus({ path: target.path, line: match.line, query });
     setSearch(null);
-    if (target.path !== current?.path) void openFile(target);
+    if (target.path !== current?.path) requestOpenFile(target);
   };
   const transformJson = (
     action: "format" | "minify" | "escape" | "unescape" | "validate",
@@ -769,11 +917,21 @@ function App() {
           setRecentMenuOpen(false);
         }}
         onSettings={showSettings}
+        onClose={requestWindowClose}
         t={t}
       />
       {menuOpen && (
         <div className="main-menu">
-          <button disabled title={t("新建功能即将支持")}>
+          <button
+            onClick={() => {
+              closeMenu();
+              if (!root) {
+                setError(t("请先打开一个文件夹，再创建文件。"));
+                return;
+              }
+              setEntryDialog({ mode: "create", parentPath: root });
+            }}
+          >
             <span>{t("新建(N)")}</span>
             <i>›</i>
           </button>
@@ -814,7 +972,7 @@ function App() {
           )}
           <button
             disabled={!root}
-            onClick={() => void currentDesktopWindow().close()}
+            onClick={requestWindowClose}
           >
             <span>{t("关闭项目(J)")}</span>
           </button>
@@ -846,7 +1004,9 @@ function App() {
               next.has(path) ? next.delete(path) : next.add(path);
               return next;
             })}
-            onOpen={openFile}
+            onOpen={requestOpenFile}
+            onNew={() => setEntryDialog({ mode: "create", parentPath: root })}
+            onActions={setEntryActions}
             onToggleCollapsed={() => setSidebarCollapsed((value) => !value)}
             t={t}
           />
@@ -882,6 +1042,9 @@ function App() {
                 onDeleteCsvRows={deleteSelectedCsvRows}
                 onMarkdownMode={setViewMode}
                 onSettings={() => { setSettingsCategory("general"); setSettings(true); }}
+                isDirty={isDirty}
+                isSaving={saveState === "saving"}
+                onSave={() => void saveCurrent()}
                 t={t}
               />
               {!current ? (
@@ -1206,6 +1369,46 @@ function App() {
         {error && (
           <ErrorDialog message={error} onClose={() => setError(undefined)} t={t} />
         )}
+        {(pendingFileOpen || pendingWindowClose) && (
+          <UnsavedChangesDialog
+            closing={pendingWindowClose}
+            saving={saveState === "saving"}
+            onSave={() => void saveAndContinue()}
+            onDiscard={continuePendingAction}
+            onCancel={() => {
+              setPendingFileOpen(undefined);
+              setPendingWindowClose(false);
+            }}
+            t={t}
+          />
+        )}
+        {entryActions && (
+          <EntryActionsDialog
+            node={entryActions}
+            onCreate={() => {
+              const parentPath = entryActions.is_dir
+                ? entryActions.path
+                : entryActions.path.split(/[\\/]+/).slice(0, -1).join(entryActions.path.includes("\\") ? "\\" : "/");
+              setEntryActions(undefined);
+              setEntryDialog({ mode: "create", parentPath });
+            }}
+            onRename={() => { setEntryDialog({ mode: "rename", node: entryActions }); setEntryActions(undefined); }}
+            onDelete={() => { setDeleteEntry(entryActions); setEntryActions(undefined); }}
+            onClose={() => setEntryActions(undefined)}
+            t={t}
+          />
+        )}
+        {entryDialog && (
+          <WorkspaceEntryDialog
+            mode={entryDialog.mode}
+            initialName={entryDialog.mode === "rename" ? entryDialog.node.name : ""}
+            initialKind={entryDialog.mode === "rename" ? (entryDialog.node.is_dir ? "folder" : entryDialog.node.extension ?? "text") : "md"}
+            onConfirm={(name, kind) => void submitEntryDialog(name, kind)}
+            onCancel={() => setEntryDialog(undefined)}
+            t={t}
+          />
+        )}
+        {deleteEntry && <DeleteEntryDialog name={deleteEntry.name} isDirectory={deleteEntry.is_dir} onConfirm={() => void confirmDeleteEntry()} onCancel={() => setDeleteEntry(undefined)} t={t} />}
       </main>
     </div>
   );

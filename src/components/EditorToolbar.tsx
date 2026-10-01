@@ -1,3 +1,4 @@
+import { Save } from "lucide-react";
 import type { ViewMode } from "../domain/types";
 
 type JsonAction = "format" | "minify" | "escape" | "unescape" | "validate";
@@ -22,6 +23,9 @@ type EditorToolbarProps = {
   onDeleteCsvRows(): void;
   onMarkdownMode(mode: ViewMode): void;
   onSettings(): void;
+  isDirty?: boolean;
+  isSaving?: boolean;
+  onSave?(): void;
   t(key: string): string;
 };
 
@@ -30,6 +34,9 @@ export function EditorToolbar(props: EditorToolbarProps) {
   return (
     <header>
       <span>{props.currentPath ?? t("未打开文件")}</span><span className="spacer" />
+      {props.currentPath && <button className={`save-button ${props.isDirty ? "is-dirty" : ""}`} title={t(props.isDirty ? "有未保存的更改" : "已保存")} aria-label={t("保存")} disabled={!props.isDirty || props.isSaving} onClick={props.onSave}>
+        <Save size={15} strokeWidth={2} /> <span>{props.isSaving ? t("保存中…") : t("保存")}</span>
+      </button>}
       {props.isJson && <div className="json-tools" aria-label={t("JSON 工具")}>
         <button title={t("格式化 JSON")} onClick={() => props.onJsonAction("format")}>{t("格式化")}</button>
         <button title={t("压缩 JSON")} onClick={() => props.onJsonAction("minify")}>{t("压缩")}</button>
