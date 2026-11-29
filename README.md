@@ -8,9 +8,9 @@
 
 ## 下载与安装
 
-- **最新版本发布页（推荐）**：https://github.com/silen2/better-md/releases/latest
-- **全部历史版本（Releases）**：https://github.com/silen2/better-md/releases
-- **Windows x64 安装包直链（v0.4.0）**：[`Folio_0.4.0_x64-setup.exe`](https://github.com/silen2/better-md/releases/download/app-v0.4.0/Folio_0.4.0_x64-setup.exe)
+- **最新版本发布页（推荐）**：https://github.com/silen2/folio/releases/latest
+- **全部历史版本（Releases）**：https://github.com/silen2/folio/releases
+- **Windows x64 安装包直链（v0.4.0）**：[`Folio_0.4.0_x64-setup.exe`](https://github.com/silen2/folio/releases/download/app-v0.4.0/Folio_0.4.0_x64-setup.exe)
 
 > **应用内自动更新**：安装后可在 **设置 → 通用 → 应用更新** 一键检查并安装新版；如网络环境需要通过代理访问 GitHub，可在同一位置填写「更新代理（可选）」（例如 `http://127.0.0.1:7890`）。
 
