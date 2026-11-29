@@ -14,6 +14,7 @@ export const preferenceKeys = {
   textTypes: "better-md.text-type-settings",
   locale: "better-md.locale",
   sidebarWidth: "better-md.sidebar-width",
+  updateProxy: "better-md.update-proxy",
 } as const;
 
 export const defaultShortcuts: ShortcutSettings = {

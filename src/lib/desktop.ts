@@ -112,8 +112,15 @@ export function chooseWorkspaceDirectory(title: string) {
   return open({ directory: true, multiple: false, title });
 }
 
-export function checkForDesktopUpdate() {
-  return check();
+export const UPDATE_CHECK_TIMEOUT_MS = 15_000;
+export const UPDATE_DOWNLOAD_TIMEOUT_MS = 120_000;
+
+export function checkForDesktopUpdate(proxy?: string) {
+  const trimmedProxy = proxy?.trim();
+  return check({
+    timeout: UPDATE_CHECK_TIMEOUT_MS,
+    ...(trimmedProxy ? { proxy: trimmedProxy } : {}),
+  });
 }
 
 export async function setDesktopWindowTitle(title: string): Promise<void> {

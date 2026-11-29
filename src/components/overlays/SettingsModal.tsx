@@ -33,6 +33,9 @@ export interface SettingsModalProps {
   recentCount: number;
   updateStatus: UpdateStatus;
   updateVersion?: string;
+  updateProgress?: number;
+  updateError?: string;
+  updateProxy?: string;
   onChangeLocale: (locale: Locale) => void;
   onChangeTheme: (theme: ThemePreference) => void;
   onChangeFontFamily: (font: string) => void;
@@ -44,7 +47,9 @@ export interface SettingsModalProps {
   onChangeAutoSaveDelay: (delayMs: number) => void;
   onChangeShortcut: (key: keyof ShortcutSettings, value: string) => void;
   onClearRecent: () => void;
+  onChangeUpdateProxy?: (proxy: string) => void;
   onCheckUpdates: () => void;
+  onCancelUpdateCheck?: () => void;
   onInstallUpdate: () => void;
   onClose: () => void;
   t: Translator;
@@ -73,6 +78,9 @@ export function SettingsModal({
   recentCount,
   updateStatus,
   updateVersion,
+  updateProgress,
+  updateError,
+  updateProxy = "",
   onChangeLocale,
   onChangeTheme,
   onChangeFontFamily,
@@ -84,7 +92,9 @@ export function SettingsModal({
   onChangeAutoSaveDelay,
   onChangeShortcut,
   onClearRecent,
+  onChangeUpdateProxy,
   onCheckUpdates,
+  onCancelUpdateCheck,
   onInstallUpdate,
   onClose,
   t,
@@ -307,13 +317,21 @@ export function SettingsModal({
                             : updateStatus === "checking"
                               ? t("正在检查更新…")
                               : updateStatus === "installing"
-                                ? t("正在下载并安装更新…")
-                                : t("从 BetterMD 的正式发布版本检查更新。")}
+                                ? updateProgress !== undefined
+                                  ? t("正在下载更新… {progress}%", { progress: updateProgress })
+                                  : t("正在下载并安装更新…")
+                                : updateStatus === "error" && updateError
+                                  ? updateError
+                                  : t("从 BetterMD 的正式发布版本检查更新。")}
                       </p>
                     </div>
                     {updateStatus === "available" ? (
                       <button type="button" className="btn btn-primary" onClick={onInstallUpdate}>
                         {t("下载并安装 {version}", { version: updateVersion ?? "" })}
+                      </button>
+                    ) : updateStatus === "checking" && onCancelUpdateCheck ? (
+                      <button type="button" className="btn" onClick={onCancelUpdateCheck}>
+                        {t("取消")}
                       </button>
                     ) : (
                       <button
@@ -326,6 +344,18 @@ export function SettingsModal({
                       </button>
                     )}
                   </div>
+                  {onChangeUpdateProxy && (
+                    <label className="field-group" style={{ marginTop: 4 }}>
+                      <span className="field-label">{t("更新代理（可选）")}</span>
+                      <input
+                        type="text"
+                        className="field-input"
+                        value={updateProxy}
+                        onChange={(event) => onChangeUpdateProxy(event.target.value)}
+                        placeholder={t("例如 http://127.0.0.1:7890（留空则使用系统默认网络）")}
+                      />
+                    </label>
+                  )}
                 </section>
 
                 <section className="settings-section">

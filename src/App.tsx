@@ -1361,6 +1361,9 @@ export function App() {
           recentCount={prefs.recentFolders.length}
           updateStatus={updater.status}
           updateVersion={updater.version}
+          updateProgress={updater.downloadProgress}
+          updateError={updater.errorDetail}
+          updateProxy={updater.proxy}
           onChangeLocale={prefs.setLocale}
           onChangeTheme={prefs.setTheme}
           onChangeFontFamily={prefs.setFontFamily}
@@ -1382,7 +1385,9 @@ export function App() {
             prefs.setShortcuts((prev) => ({ ...prev, [key]: value }))
           }
           onClearRecent={prefs.clearRecentFolders}
+          onChangeUpdateProxy={updater.setProxy}
           onCheckUpdates={() => void updater.checkForUpdates()}
+          onCancelUpdateCheck={updater.cancelCheck}
           onInstallUpdate={() => void updater.installUpdate()}
           onClose={() => setSettingsOpen(false)}
           t={t}
