@@ -1,0 +1,214 @@
+:root {
+  --font-sans: "SF Pro Text", "Segoe UI Variable Text", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  --font-display: "SF Pro Display", "Segoe UI Variable Display", "Inter", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, "Microsoft YaHei Mono", monospace;
+
+  --editor-font: "JetBrains Mono";
+  --editor-font-size: 14px;
+  --editor-line-height: 1.7;
+
+  --radius-xs: 5px;
+  --radius-sm: 7px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-pill: 999px;
+
+  --titlebar-height: 40px;
+  --toolbar-height: 44px;
+  --statusbar-height: 28px;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-fast: 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-base: 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ============================================================================
+   Theme 1: Pure White (纯净白) — Crisp editorial clarity
+   ============================================================================ */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-canvas: #ffffff;
+  --bg-surface: #f7f8fa;
+  --bg-surface-subtle: #f1f3f6;
+  --bg-elevated: #ffffff;
+  --bg-hover: rgba(15, 23, 42, 0.048);
+  --bg-active: rgba(37, 99, 235, 0.09);
+  --bg-pressed: rgba(15, 23, 42, 0.08);
+  --bg-code: #f4f6f9;
+  --bg-blockquote: #f8fafc;
+  --bg-backdrop: rgba(15, 23, 42, 0.24);
+  --bg-welcome-glow: radial-gradient(ellipse 70% 50% at 50% -10%, rgba(37, 99, 235, 0.065), transparent 72%);
+
+  --text-primary: #18181b;
+  --text-secondary: #52525b;
+  --text-muted: #8b8f99;
+  --text-inverse: #ffffff;
+
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.1);
+  --accent-border: rgba(37, 99, 235, 0.28);
+  --accent-text: #1d4ed8;
+
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
+  --danger-soft: rgba(220, 38, 38, 0.09);
+
+  --success: #16a34a;
+  --warning: #d97706;
+  --highlight-bg: rgba(250, 204, 21, 0.32);
+  --highlight-border: rgba(217, 119, 6, 0.55);
+
+  --border-subtle: #eaedf2;
+  --border-default: #dce1e9;
+  --border-strong: #c5cdd8;
+
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-md: 0 10px 30px rgba(15, 23, 42, 0.08), 0 2px 8px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 22px 56px rgba(15, 23, 42, 0.14), 0 4px 14px rgba(15, 23, 42, 0.06);
+
+  --scrollbar-thumb: rgba(15, 23, 42, 0.16);
+  --scrollbar-thumb-hover: rgba(15, 23, 42, 0.28);
+
+  --kind-md: #2563eb;
+  --kind-json: #d97706;
+  --kind-csv: #059669;
+  --kind-text: #64748b;
+
+  --bracket-0: #2563eb;
+  --bracket-1: #b45309;
+  --bracket-2: #047857;
+  --bracket-3: #7c3aed;
+  --bracket-4: #0e7490;
+  --bracket-5: #be123c;
+}
+
+/* ============================================================================
+   Theme 2: Warm Paper (暖纸白) — Gentle archival reading tone
+   ============================================================================ */
+[data-theme="paper"] {
+  color-scheme: light;
+
+  --bg-canvas: #faf8f4;
+  --bg-surface: #f2eee6;
+  --bg-surface-subtle: #eae4d9;
+  --bg-elevated: #fffdf9;
+  --bg-hover: rgba(58, 46, 31, 0.055);
+  --bg-active: rgba(42, 91, 140, 0.11);
+  --bg-pressed: rgba(58, 46, 31, 0.095);
+  --bg-code: #f0ebe1;
+  --bg-blockquote: #f4efe6;
+  --bg-backdrop: rgba(36, 30, 22, 0.26);
+  --bg-welcome-glow: radial-gradient(ellipse 70% 50% at 50% -10%, rgba(168, 120, 62, 0.085), transparent 72%);
+
+  --text-primary: #25211c;
+  --text-secondary: #5d5449;
+  --text-muted: #8c8274;
+  --text-inverse: #fffdf9;
+
+  --accent: #2a5b8c;
+  --accent-hover: #1f4870;
+  --accent-soft: rgba(42, 91, 140, 0.11);
+  --accent-border: rgba(42, 91, 140, 0.3);
+  --accent-text: #224d78;
+
+  --danger: #c53030;
+  --danger-hover: #9b2c2c;
+  --danger-soft: rgba(197, 48, 48, 0.1);
+
+  --success: #2f7d4c;
+  --warning: #b45309;
+  --highlight-bg: rgba(234, 179, 8, 0.28);
+  --highlight-border: rgba(180, 83, 9, 0.5);
+
+  --border-subtle: #e6dfd4;
+  --border-default: #d8cfc1;
+  --border-strong: #c2b6a4;
+
+  --shadow-xs: 0 1px 2px rgba(45, 34, 20, 0.04);
+  --shadow-sm: 0 2px 8px rgba(45, 34, 20, 0.055), 0 1px 2px rgba(45, 34, 20, 0.035);
+  --shadow-md: 0 10px 30px rgba(45, 34, 20, 0.09), 0 2px 8px rgba(45, 34, 20, 0.045);
+  --shadow-lg: 0 22px 56px rgba(45, 34, 20, 0.16), 0 4px 14px rgba(45, 34, 20, 0.07);
+
+  --scrollbar-thumb: rgba(66, 52, 34, 0.18);
+  --scrollbar-thumb-hover: rgba(66, 52, 34, 0.32);
+
+  --kind-md: #2a5b8c;
+  --kind-json: #b45309;
+  --kind-csv: #2f7d4c;
+  --kind-text: #73685a;
+
+  --bracket-0: #2a5b8c;
+  --bracket-1: #a15c0d;
+  --bracket-2: #2f7d4c;
+  --bracket-3: #6d409e;
+  --bracket-4: #1d6d7a;
+  --bracket-5: #a8324c;
+}
+
+/* ============================================================================
+   Theme 3: Deep Dark (深邃暗) — Serene obsidian focus
+   ============================================================================ */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #141619;
+  --bg-surface: #0f1114;
+  --bg-surface-subtle: #1a1d22;
+  --bg-elevated: #1c1f25;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --bg-active: rgba(96, 165, 250, 0.14);
+  --bg-pressed: rgba(255, 255, 255, 0.09);
+  --bg-code: #1b1f26;
+  --bg-blockquote: #191c22;
+  --bg-backdrop: rgba(0, 0, 0, 0.56);
+  --bg-welcome-glow: radial-gradient(ellipse 70% 50% at 50% -10%, rgba(96, 165, 250, 0.1), transparent 72%);
+
+  --text-primary: #eceef2;
+  --text-secondary: #a1a8b5;
+  --text-muted: #6c7382;
+  --text-inverse: #0f1114;
+
+  --accent: #60a5fa;
+  --accent-hover: #7bb6fc;
+  --accent-soft: rgba(96, 165, 250, 0.14);
+  --accent-border: rgba(96, 165, 250, 0.36);
+  --accent-text: #93c5fd;
+
+  --danger: #f87171;
+  --danger-hover: #fca5a5;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --highlight-bg: rgba(251, 191, 36, 0.22);
+  --highlight-border: rgba(251, 191, 36, 0.58);
+
+  --border-subtle: rgba(255, 255, 255, 0.068);
+  --border-default: rgba(255, 255, 255, 0.105);
+  --border-strong: rgba(255, 255, 255, 0.17);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.44);
+  --shadow-lg: 0 26px 64px rgba(0, 0, 0, 0.62);
+
+  --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
+
+  --kind-md: #60a5fa;
+  --kind-json: #fbbf24;
+  --kind-csv: #34d399;
+  --kind-text: #94a3b8;
+
+  --bracket-0: #60a5fa;
+  --bracket-1: #f5b971;
+  --bracket-2: #6ee7b7;
+  --bracket-3: #c4b5fd;
+  --bracket-4: #67e8f9;
+  --bracket-5: #fda4af;
+}

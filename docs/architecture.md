@@ -1,34 +1,25 @@
-# BetterMD architecture
+# BetterMD Architecture
 
-BetterMD separates business rules from UI and desktop runtime details.
+BetterMD is a local desktop document reader and editor built with **Tauri v2**, **React 18**, and **TypeScript**, supporting Markdown (`.md`), JSON (`.json`), CSV (`.csv`), and plain text (`.txt`).
 
-## Layers
+## Structure
 
-- `src/domain/`: deterministic document, JSON, CSV, search, and shortcut rules. These modules must not import React, Tauri, browser storage, or window APIs.
-- `src/application/`: use cases that coordinate domain rules, such as initialising an editable document session. This layer must not import React or Tauri.
-- `src/infrastructure/`: adapters for Tauri commands, local storage, and update APIs. This layer translates runtime data into domain types.
-- `src/i18n.ts`: interface-language resources and interpolation. UI components consume a translator rather than owning language tables.
-- `src/components/`: reusable visual components. File navigation, dialogs, toolbars, welcome screen, and window chrome are isolated here and covered with interaction tests.
-- `src/main.tsx`: composition root and screen state. It should coordinate use cases and inject callbacks rather than contain parsing, path, or reusable dialog rules.
-- `src-tauri/`: desktop/runtime commands. File-system behavior belongs here and is covered by Rust tests.
+- `src/types/`: shared domain data models (`FileNode`, `AppearanceSettings`, `CsvTable`, `SearchMatch`, etc.).
+- `src/lib/`: pure, side-effect-free logic and platform adapters:
+  - `paths.ts`, `csv.ts`, `json.ts`, `search.ts`, `shortcuts.ts`, `preferences.ts`, `i18n.ts`
+  - `desktop.ts`: typed boundary for Tauri commands, dialogs, windows, and updater APIs.
+- `src/hooks/`: cohesive React state hooks (`usePreferences`, `useUpdater`).
+- `src/components/`: feature-grouped UI components:
+  - `chrome/`: `TitleBar`, `MainMenu`, `StatusBar`
+  - `welcome/`: `WelcomeView`
+  - `workspace/`: `Sidebar`, `FileTree`, `ContextMenu`, `EditorHeader`
+  - `editors/`: `MarkdownEditor`, `JsonEditor`, `CsvEditor`, `PlainTextEditor`, `EmptyEditorState`
+  - `overlays/`: `Modal`, `SettingsModal`, `SearchModal`, `EntryModal`, `ConfirmDialog`, `ErrorDialog`
+- `src/styles/`: modular CSS design system powered by semantic custom properties (`tokens.css` defines Pure White `light`, Warm Paper `paper`, and Deep Dark `dark` themes).
+- `src-tauri/src/`: Rust file-system commands with workspace boundary checks, atomic writes, ignored-directory filtering, and unit tests.
 
-## Test policy
+## Verification
 
-Every behavior change must add or update a test in the closest layer:
-
-| Change | Required test |
-| --- | --- |
-| File type, path, navigation, or link behavior | `src/domain/document.test.ts` |
-| JSON operation or highlighting rule | `src/domain/json.test.ts` |
-| CSV parsing, table editing, or serialization | `src/domain/csv.test.ts` |
-| Search query, result, or focus rule | `src/domain/search.test.ts` |
-| Shortcut recording or dispatch rule | `src/domain/shortcuts.test.ts` |
-| Document-opening defaults or editor session behavior | `src/application/documentSession.test.ts` |
-| Preference persistence or translation | `src/domain/preferences.test.ts` or `src/i18n.test.ts` |
-| Tauri runtime boundary | `src/infrastructure/tauri.test.ts` |
-| Tauri file-system command | Rust unit/integration test under `src-tauri` |
-| User interaction or screen behavior | React component test |
-
-Run all frontend tests with `npm test` and compile the app with `npm run build` before a release.
-
-GitHub Actions runs the same frontend checks on every push and pull request to `main`, alongside the Rust workspace tests on Windows.
+- Frontend unit & component tests: `npm test`
+- Production typecheck & bundle: `npm run build`
+- Rust backend tests: `cargo test --manifest-path src-tauri/Cargo.toml`

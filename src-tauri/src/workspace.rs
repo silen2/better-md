@@ -40,6 +40,30 @@ pub fn supported(path: &Path, extensions: &[String]) -> Option<String> {
         .any(|item| item == kind)
         .then(|| kind.to_string())
 }
+const IGNORED_DIRS: &[&str] = &[
+    ".git",
+    ".hg",
+    ".svn",
+    ".idea",
+    ".vscode",
+    ".next",
+    ".nuxt",
+    ".venv",
+    "__pycache__",
+    "node_modules",
+    "target",
+    "dist",
+    "build",
+];
+const MAX_SEARCH_FILE_BYTES: u64 = 5 * 1024 * 1024;
+const MAX_SEARCH_RESULTS: usize = 500;
+
+fn is_ignored_dir(name: &str) -> bool {
+    IGNORED_DIRS
+        .iter()
+        .any(|ignored| ignored.eq_ignore_ascii_case(name))
+}
+
 pub fn scan(path: &Path, extensions: &[String]) -> Vec<FileNode> {
     let mut nodes = fs::read_dir(path)
         .ok()
@@ -50,6 +74,9 @@ pub fn scan(path: &Path, extensions: &[String]) -> Vec<FileNode> {
             let item = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
             if item.is_dir() {
+                if is_ignored_dir(&name) {
+                    return None;
+                }
                 Some(FileNode {
                     name,
                     path: item.to_string_lossy().into_owned(),
@@ -238,15 +265,34 @@ pub fn collect_files(
     query: &str,
     results: &mut Vec<SearchResult>,
 ) {
+    if results.len() >= MAX_SEARCH_RESULTS {
+        return;
+    }
     let Ok(entries) = fs::read_dir(path) else {
         return;
     };
     let normalized_query = query.to_lowercase();
+    if normalized_query.is_empty() {
+        return;
+    }
     for entry in entries.flatten() {
+        if results.len() >= MAX_SEARCH_RESULTS {
+            break;
+        }
         let item = entry.path();
         if item.is_dir() {
-            collect_files(&item, extensions, query, results);
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !is_ignored_dir(&name) {
+                collect_files(&item, extensions, query, results);
+            }
         } else if supported(&item, extensions).is_some() {
+            let within_limit = item
+                .metadata()
+                .map(|meta| meta.len() <= MAX_SEARCH_FILE_BYTES)
+                .unwrap_or(false);
+            if !within_limit {
+                continue;
+            }
             if let Ok(text) = fs::read_to_string(&item) {
                 for (index, line) in text.lines().enumerate() {
                     if line.to_lowercase().contains(&normalized_query) {
@@ -255,6 +301,9 @@ pub fn collect_files(
                             line: index + 1,
                             text: line.to_string(),
                         });
+                        if results.len() >= MAX_SEARCH_RESULTS {
+                            break;
+                        }
                     }
                 }
             }
@@ -359,6 +408,22 @@ mod tests {
         delete_workspace_entry_in_workspace(&root, &source).expect("delete file");
         assert!(!source.exists());
         assert!(delete_workspace_entry_in_workspace(&root, &root).is_err());
+        fs::remove_dir_all(root).expect("cleanup");
+    }
+    #[test]
+    fn skips_ignored_directories_when_scanning_and_searching() {
+        let root = fixture();
+        fs::create_dir_all(root.join(".git")).expect("git dir");
+        fs::create_dir_all(root.join("node_modules/pkg")).expect("nm dir");
+        fs::write(root.join(".git/notes.md"), "BETTERMD hidden").expect("git md");
+        fs::write(root.join("node_modules/pkg/README.md"), "BETTERMD dep").expect("nm md");
+
+        let nodes = scan(&root, &["md".into(), "json".into()]);
+        assert!(nodes.iter().all(|node| node.name != ".git" && node.name != "node_modules"));
+
+        let mut results = Vec::new();
+        collect_files(&root, &["md".into(), "json".into()], "BETTERMD", &mut results);
+        assert_eq!(results.len(), 2);
         fs::remove_dir_all(root).expect("cleanup");
     }
 }

@@ -1,0 +1,66 @@
+export type FileKind = "md" | "json" | "text" | "csv";
+export type EntryKind = FileKind | "folder";
+export type ViewMode = "text" | "split" | "preview";
+export type CsvViewMode = "table" | "text";
+export type Locale = "zh-CN" | "en-US";
+export type ThemePreference = "light" | "paper" | "dark" | "system";
+export type ResolvedTheme = "light" | "paper" | "dark";
+export type JsonTransform = "format" | "minify" | "escape" | "unescape" | "validate";
+export type SaveState = "idle" | "saving" | "saved";
+export type UpdateStatus =
+  | "idle"
+  | "checking"
+  | "available"
+  | "current"
+  | "installing"
+  | "error";
+
+export interface FileNode {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  extension?: FileKind;
+  children?: FileNode[];
+}
+
+export interface StartupFile {
+  path: string;
+  workspace: string;
+}
+
+export interface SearchMatch {
+  path: string;
+  line: number;
+  text: string;
+}
+
+export interface SearchFocus {
+  path: string;
+  line: number;
+  query: string;
+}
+
+export type CsvGridRow = Record<string, string> & { __rowId: string };
+
+export interface CsvTable {
+  keys: string[];
+  headers: string[];
+  rows: CsvGridRow[];
+  delimiter: string;
+}
+
+export interface ShortcutSettings {
+  find: string;
+  projectFind: string;
+}
+
+export interface AppearanceSettings {
+  fontFamily: string;
+  fontSize: number;
+  lineHeight: number;
+  theme: ThemePreference;
+}
+
+export interface TextTypeSettings {
+  markdownView: ViewMode;
+}

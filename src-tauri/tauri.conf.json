@@ -14,14 +14,15 @@
       {
         "label": "navigator",
         "title": "BetterMD",
-        "width": 720,
-        "height": 620,
-        "minWidth": 620,
-        "minHeight": 520,
+        "width": 1140,
+        "height": 760,
+        "minWidth": 720,
+        "minHeight": 540,
+        "center": true,
         "resizable": true,
         "decorations": false,
-        "shadow": false,
-        "transparent": true
+        "shadow": true,
+        "transparent": false
       }
     ]
   },

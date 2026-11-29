@@ -1,0 +1,406 @@
+/* ============================================================================
+   Empty Workspace State
+   ============================================================================ */
+.editor-empty {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 40px 24px;
+  text-align: center;
+  background: var(--bg-canvas);
+}
+
+.editor-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+}
+
+.editor-empty h2 {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.editor-empty p {
+  margin: 0;
+  max-width: 340px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.editor-empty-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* ============================================================================
+   Document Surfaces (Plain Text & Markdown)
+   ============================================================================ */
+.document-stage {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+  background: var(--bg-canvas);
+}
+
+.source-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-canvas);
+}
+
+.source-textarea {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  outline: none;
+  resize: none;
+  padding: 28px 36px 56px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--editor-font), var(--font-mono);
+  font-size: var(--editor-font-size);
+  line-height: var(--editor-line-height);
+  tab-size: 2;
+  caret-color: var(--accent);
+}
+
+.source-textarea:focus-visible {
+  outline: none;
+}
+
+.source-textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.plain-text-stage .source-textarea {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 32px 44px 64px;
+}
+
+/* Markdown Split & Preview */
+.markdown-stage {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.markdown-stage.is-split .source-pane {
+  flex: 0 0 auto;
+  border-right: 1px solid var(--border-subtle);
+}
+
+.markdown-stage.is-text .source-textarea {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 32px 44px 64px;
+}
+
+.markdown-preview-scroll {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--bg-canvas);
+}
+
+/* ============================================================================
+   Publication-Grade Markdown Typography (Craft / Notion / iA Writer)
+   ============================================================================ */
+.markdown-article {
+  max-width: 740px;
+  margin: 0 auto;
+  padding: 34px 44px 80px;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 15.5px;
+  line-height: 1.78;
+  word-wrap: break-word;
+}
+
+.markdown-stage.is-split .markdown-article {
+  max-width: 720px;
+  padding: 28px 32px 72px;
+}
+
+.markdown-article > :first-child {
+  margin-top: 0;
+}
+
+.markdown-article h1,
+.markdown-article h2,
+.markdown-article h3,
+.markdown-article h4,
+.markdown-article h5,
+.markdown-article h6 {
+  font-family: var(--font-display);
+  color: var(--text-primary);
+  font-weight: 680;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+  margin: 1.65em 0 0.6em;
+}
+
+.markdown-article h1 {
+  font-size: 1.95em;
+  padding-bottom: 0.35em;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.markdown-article h2 {
+  font-size: 1.48em;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.markdown-article h3 { font-size: 1.22em; }
+.markdown-article h4 { font-size: 1.05em; }
+
+.markdown-article p {
+  margin: 0 0 1.05em;
+}
+
+.markdown-article a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-border);
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--transition-fast);
+}
+
+.markdown-article a:hover {
+  text-decoration-color: var(--accent);
+}
+
+.markdown-article strong {
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.markdown-article blockquote {
+  margin: 1.2em 0;
+  padding: 10px 18px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--bg-blockquote);
+  color: var(--text-secondary);
+}
+
+.markdown-article blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-article ul,
+.markdown-article ol {
+  margin: 0 0 1.05em;
+  padding-left: 1.6em;
+}
+
+.markdown-article li {
+  margin: 0.32em 0;
+}
+
+.markdown-article li > p {
+  margin-bottom: 0.4em;
+}
+
+.markdown-article input[type="checkbox"] {
+  accent-color: var(--accent);
+  margin-right: 6px;
+}
+
+.markdown-article hr {
+  border: 0;
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 2em 0;
+}
+
+.markdown-article code {
+  font-family: var(--editor-font), var(--font-mono);
+  font-size: 0.87em;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--bg-code);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.markdown-article pre {
+  margin: 1.25em 0;
+  padding: 16px 18px;
+  border-radius: var(--radius-md);
+  background: var(--bg-code);
+  border: 1px solid var(--border-subtle);
+  overflow-x: auto;
+  line-height: 1.62;
+}
+
+.markdown-article pre code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12.5px;
+}
+
+.markdown-article table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.3em 0;
+  font-size: 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.markdown-article th,
+.markdown-article td {
+  padding: 9px 13px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border-subtle);
+}
+
+.markdown-article th:last-child,
+.markdown-article td:last-child {
+  border-right: 0;
+}
+
+.markdown-article tr:last-child td {
+  border-bottom: 0;
+}
+
+.markdown-article thead th {
+  background: var(--bg-surface);
+  font-weight: 620;
+  color: var(--text-primary);
+}
+
+.markdown-article tbody tr:hover {
+  background: var(--bg-hover);
+}
+
+.markdown-article img {
+  max-width: 100%;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+/* ============================================================================
+   JSON CodeMirror Surface (Token-synchronized across all 3 themes)
+   ============================================================================ */
+.json-stage {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg-canvas);
+}
+
+.json-stage .cm-editor {
+  height: 100%;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--editor-font), var(--font-mono);
+  font-size: var(--editor-font-size);
+  line-height: var(--editor-line-height);
+}
+
+.json-stage .cm-editor.cm-focused {
+  outline: none;
+}
+
+.json-stage .cm-scroller {
+  overflow: auto;
+  font-family: inherit;
+  line-height: inherit;
+}
+
+.json-stage .cm-content {
+  padding: 20px 0 56px;
+  caret-color: var(--accent);
+}
+
+.json-stage .cm-gutters {
+  min-width: 52px;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.json-stage .cm-lineNumbers .cm-gutterElement {
+  padding: 0 10px 0 8px;
+}
+
+.json-stage .cm-activeLine {
+  background: var(--bg-hover);
+}
+
+.json-stage .cm-activeLineGutter {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.json-stage .cm-matchingBracket {
+  background: var(--accent-soft);
+  outline: 1px solid var(--accent-border);
+  border-radius: 2px;
+}
+
+.json-stage .cm-selectionBackground,
+.json-stage .cm-content ::selection {
+  background: var(--accent-soft) !important;
+}
+
+.cm-rainbow-bracket-0 { color: var(--bracket-0); font-weight: 600; }
+.cm-rainbow-bracket-1 { color: var(--bracket-1); font-weight: 600; }
+.cm-rainbow-bracket-2 { color: var(--bracket-2); font-weight: 600; }
+.cm-rainbow-bracket-3 { color: var(--bracket-3); font-weight: 600; }
+.cm-rainbow-bracket-4 { color: var(--bracket-4); font-weight: 600; }
+.cm-rainbow-bracket-5 { color: var(--bracket-5); font-weight: 600; }
+
+/* ============================================================================
+   CSV AG Grid Surface (Token-synchronized across all 3 themes)
+   ============================================================================ */
+.csv-stage {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg-canvas);
+}
+
+.csv-stage .ag-root-wrapper {
+  border: 0;
+  border-radius: 0;
+}
+
+.csv-stage .ag-cell.csv-search-hit {
+  background: var(--highlight-bg) !important;
+  box-shadow: inset 0 0 0 1.5px var(--highlight-border);
+}
