@@ -11,6 +11,7 @@ import type {
   StartupFile,
 } from "../types/workspace";
 import {
+  DEMO_WORKSPACE_ROOT,
   demoCreateEntry,
   demoDeleteEntry,
   demoReadFile,
@@ -33,9 +34,34 @@ export function currentDesktopWindow() {
 
 export async function scanWorkspace(root: string, extensions: FileKind[]): Promise<FileNode[]> {
   if (!isDesktopRuntime() && isDemoMode()) {
+    if (root !== DEMO_WORKSPACE_ROOT) {
+      throw new Error("Workspace folder does not exist or has been deleted.");
+    }
     return demoScanWorkspace(extensions);
   }
   return invoke<FileNode[]>("scan_workspace", { root, extensions });
+}
+
+export async function filterExistingDirectories(paths: string[]): Promise<string[]> {
+  if (paths.length === 0) return [];
+  if (!isDesktopRuntime()) {
+    if (isDemoMode()) {
+      return paths.filter((path) => path === DEMO_WORKSPACE_ROOT);
+    }
+    return paths;
+  }
+  return invoke<string[]>("filter_existing_directories", { paths });
+}
+
+export async function directoryExists(path: string): Promise<boolean> {
+  if (!isDesktopRuntime()) {
+    if (isDemoMode()) {
+      return path === DEMO_WORKSPACE_ROOT;
+    }
+    return true;
+  }
+  const existing = await filterExistingDirectories([path]);
+  return existing.includes(path);
 }
 
 export async function readTextFile(path: string): Promise<string> {

@@ -51,6 +51,8 @@ import {
   createWorkspaceWindow,
   currentDesktopWindow,
   deleteWorkspaceEntry,
+  directoryExists,
+  filterExistingDirectories,
   getStartupFile,
   isDesktopRuntime,
   readTextFile,
@@ -178,8 +180,65 @@ export function App() {
   const didCheckStartup = useRef(false);
   const feedbackTimerRef = useRef<number>();
   const savingPathsRef = useRef<Set<string>>(new Set());
+  const recentFoldersRef = useRef<string[]>(prefs.recentFolders);
+  recentFoldersRef.current = prefs.recentFolders;
+
+  const {
+    keepExistingRecentFolders,
+    recordRecentFolder,
+    removeRecentFolder,
+  } = prefs;
 
   const updater = useUpdater(t, setErrorMessage);
+
+  const pruneMissingRecentFolders = useCallback(async () => {
+    const snapshot = recentFoldersRef.current;
+    if (snapshot.length === 0) return;
+    try {
+      const existing = await filterExistingDirectories(snapshot);
+      keepExistingRecentFolders(existing);
+    } catch {
+      // Ignore transient filesystem errors; opening still validates target existence.
+    }
+  }, [keepExistingRecentFolders]);
+
+  const ensureFolderExists = useCallback(
+    async (folder: string): Promise<boolean> => {
+      try {
+        const exists = await directoryExists(folder);
+        if (exists) return true;
+      } catch {
+        // Fall through to missing folder error handling.
+      }
+      removeRecentFolder(folder);
+      setErrorMessage(
+        t("文件夹不存在或已被删除，已从历史记录中移除：{path}", { path: folder }),
+      );
+      return false;
+    },
+    [removeRecentFolder, t],
+  );
+
+  useEffect(() => {
+    if (!root) {
+      void pruneMissingRecentFolders();
+    }
+  }, [pruneMissingRecentFolders, root]);
+
+  useEffect(() => {
+    if (menuOpen) {
+      void pruneMissingRecentFolders();
+    }
+  }, [menuOpen, pruneMissingRecentFolders]);
+
+  useEffect(() => {
+    if (root) return;
+    const onFocus = () => {
+      void pruneMissingRecentFolders();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [pruneMissingRecentFolders, root]);
 
   const showToolFeedback = useCallback((message: string) => {
     setToolFeedback(message);
@@ -213,9 +272,9 @@ export function App() {
 
   useEffect(() => {
     if (demoEnabled && prefs.recentFolders.length === 0) {
-      prefs.recordRecentFolder(DEMO_WORKSPACE_ROOT);
+      recordRecentFolder(DEMO_WORKSPACE_ROOT);
     }
-  }, [demoEnabled, prefs]);
+  }, [demoEnabled, prefs.recentFolders.length, recordRecentFolder]);
 
   const rescan = useCallback(
     async (folder = root, selectedKinds = kinds) => {
@@ -227,10 +286,27 @@ export function App() {
         const result = await scanWorkspace(folder, [...selectedKinds]);
         setTree(result);
       } catch (reason) {
+        const exists = await directoryExists(folder).catch(() => false);
+        if (!exists) {
+          removeRecentFolder(folder);
+          if (!hasAnyDirtyRef.current && rootRef.current === folder) {
+            setRoot(undefined);
+            setTree([]);
+            setTabs([]);
+            setActiveTabPath(undefined);
+            setFileHistory([]);
+            setFileHistoryIndex(-1);
+            setSearchScope(null);
+          }
+          setErrorMessage(
+            t("当前工作区文件夹不存在或已被删除：{path}", { path: folder }),
+          );
+          return;
+        }
         setErrorMessage(t("无法打开文件：{reason}", { reason: String(reason) }));
       }
     },
-    [kinds, root, t],
+    [kinds, removeRecentFolder, root, t],
   );
 
   useEffect(() => {
@@ -241,7 +317,7 @@ export function App() {
     const parts: string[] = [];
     if (current?.name) parts.push(isDirty ? `• ${current.name}` : current.name);
     if (root) parts.push(baseName(root));
-    parts.push("BetterMD");
+    parts.push("Folio");
     void setDesktopWindowTitle(parts.join(" — "));
   }, [current?.name, isDirty, root]);
 
@@ -386,7 +462,7 @@ export function App() {
 
   const enterWorkspace = useCallback(
     (folder: string, fileToOpen?: string) => {
-      prefs.recordRecentFolder(folder);
+      recordRecentFolder(folder);
       setRoot(folder);
       setTabs([]);
       setActiveTabPath(undefined);
@@ -399,7 +475,7 @@ export function App() {
       setContextMenu(undefined);
       setToolFeedback(undefined);
     },
-    [prefs],
+    [recordRecentFolder],
   );
 
   useEffect(() => {
@@ -431,14 +507,15 @@ export function App() {
   }, [openFileInTab, root, startupFilePath]);
 
   const requestSwitchWorkspace = useCallback(
-    (folder: string, fileToOpen?: string) => {
+    async (folder: string, fileToOpen?: string) => {
+      if (!(await ensureFolderExists(folder))) return;
       if (hasAnyDirtyRef.current) {
         setPendingAction({ type: "switch-workspace", folder, fileToOpen });
         return;
       }
       enterWorkspace(folder, fileToOpen);
     },
-    [enterWorkspace],
+    [ensureFolderExists, enterWorkspace],
   );
 
   // Native OS Drag-and-Drop (folders or supported files)
@@ -479,7 +556,7 @@ export function App() {
                   return;
                 }
               }
-              requestSwitchWorkspace(target.workspace, target.file ?? undefined);
+              void requestSwitchWorkspace(target.workspace, target.file ?? undefined);
             })
             .catch((reason) => {
               setErrorMessage(t("拖放打开失败：{reason}", { reason: String(reason) }));
@@ -494,11 +571,12 @@ export function App() {
   }, [openFileInTab, requestSwitchWorkspace, t]);
 
   const openWorkspaceInNewWindow = useCallback(
-    (folder: string, fileToOpen?: string) => {
-      prefs.recordRecentFolder(folder);
+    async (folder: string, fileToOpen?: string) => {
+      if (!(await ensureFolderExists(folder))) return;
+      recordRecentFolder(folder);
       if (!isDesktopRuntime()) {
         if (demoEnabled) {
-          requestSwitchWorkspace(folder, fileToOpen);
+          await requestSwitchWorkspace(folder, fileToOpen);
           return;
         }
         setErrorMessage(
@@ -510,7 +588,7 @@ export function App() {
         const win = createWorkspaceWindow(
           `editor-${Date.now()}`,
           `/?workspace=${encodeURIComponent(folder)}${fileToOpen ? `&file=${encodeURIComponent(fileToOpen)}` : ""}`,
-          `${baseName(folder)} — BetterMD`,
+          `${baseName(folder)} — Folio`,
         );
         win.once("tauri://error", (event) => {
           setErrorMessage(t("无法创建新窗口：{reason}", { reason: String(event.payload) }));
@@ -519,14 +597,17 @@ export function App() {
         setErrorMessage(t("无法创建新窗口：{reason}", { reason: String(reason) }));
       }
     },
-    [demoEnabled, prefs, requestSwitchWorkspace, t],
+    [demoEnabled, ensureFolderExists, recordRecentFolder, requestSwitchWorkspace, t],
   );
 
   const chooseFolder = useCallback(
     async (inNewWindow = false) => {
       if (!isDesktopRuntime()) {
         if (demoEnabled) {
-          requestSwitchWorkspace(DEMO_WORKSPACE_ROOT, `${DEMO_WORKSPACE_ROOT}\\README.md`);
+          await requestSwitchWorkspace(
+            DEMO_WORKSPACE_ROOT,
+            `${DEMO_WORKSPACE_ROOT}\\README.md`,
+          );
           return;
         }
         setErrorMessage(
@@ -537,8 +618,8 @@ export function App() {
       try {
         const picked = await chooseWorkspaceDirectory(t("打开文件夹"));
         if (typeof picked === "string") {
-          if (inNewWindow) openWorkspaceInNewWindow(picked);
-          else requestSwitchWorkspace(picked);
+          if (inNewWindow) await openWorkspaceInNewWindow(picked);
+          else await requestSwitchWorkspace(picked);
         }
       } catch (reason) {
         setErrorMessage(t("无法打开文件夹选择器：{reason}", { reason: String(reason) }));
@@ -1057,8 +1138,8 @@ export function App() {
           maximized={maximized}
           onToggleMenu={() => setMenuOpen((open) => !open)}
           onChooseFolder={() => void chooseFolder(false)}
-          onOpenRecent={(folder) => requestSwitchWorkspace(folder)}
-          onOpenRecentNewWindow={(folder) => openWorkspaceInNewWindow(folder)}
+          onOpenRecent={(folder) => void requestSwitchWorkspace(folder)}
+          onOpenRecentNewWindow={(folder) => void openWorkspaceInNewWindow(folder)}
           onRemoveRecent={prefs.removeRecentFolder}
           onClearRecent={prefs.clearRecentFolders}
           onSelectTheme={prefs.setTheme}
@@ -1324,7 +1405,7 @@ export function App() {
           }}
           onOpenRecent={(folder) => {
             setMenuOpen(false);
-            requestSwitchWorkspace(folder);
+            void requestSwitchWorkspace(folder);
           }}
           onReturnWelcome={() => {
             setMenuOpen(false);

@@ -8,7 +8,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import appIcon from "../../assets/bettermd-icon.png";
+import appIcon from "../../assets/folio-icon.png";
 import type {
   AppearanceSettings,
   Locale,
@@ -140,7 +140,7 @@ export function SettingsModal({
         <nav className="settings-nav">
           <div className="settings-nav-brand">
             <img src={appIcon} alt="" />
-            <span>BetterMD</span>
+            <span>Folio</span>
           </div>
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -272,7 +272,7 @@ export function SettingsModal({
                       lineHeight: appearance.lineHeight,
                     }}
                   >
-                    {`# BetterMD\n{ "theme": "${appearance.theme}", "readable": true }`}
+                    {`# Folio\n{ "theme": "${appearance.theme}", "readable": true }`}
                   </div>
                 </section>
               </>
@@ -311,7 +311,7 @@ export function SettingsModal({
                       <h3 className="settings-section-title">{t("应用更新")}</h3>
                       <p className="settings-section-desc">
                         {updateStatus === "available"
-                          ? t("发现 BetterMD {version}，可下载并安装。", { version: updateVersion ?? "" })
+                          ? t("发现 Folio {version}，可下载并安装。", { version: updateVersion ?? "" })
                           : updateStatus === "current"
                             ? t("当前已是最新版本。")
                             : updateStatus === "checking"
@@ -322,7 +322,7 @@ export function SettingsModal({
                                   : t("正在下载并安装更新…")
                                 : updateStatus === "error" && updateError
                                   ? updateError
-                                  : t("从 BetterMD 的正式发布版本检查更新。")}
+                                  : t("从 Folio 的正式发布版本检查更新。")}
                       </p>
                     </div>
                     {updateStatus === "available" ? (

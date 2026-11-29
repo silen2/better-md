@@ -62,7 +62,7 @@ export function useUpdater(t: Translator, onError: (message: string) => void) {
 
   const checkForUpdates = useCallback(async () => {
     if (!isDesktopRuntime()) {
-      const msg = t("检查更新仅在已安装的 BetterMD 桌面应用中可用。");
+      const msg = t("检查更新仅在已安装的 Folio 桌面应用中可用。");
       setStatus("error");
       setErrorDetail(msg);
       onError(msg);

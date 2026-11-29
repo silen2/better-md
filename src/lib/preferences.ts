@@ -7,6 +7,7 @@ import type {
   ThemePreference,
 } from "../types/workspace";
 
+// Preserve the legacy "better-md.*" prefix so existing users keep their settings after the Folio rebrand.
 export const preferenceKeys = {
   shortcuts: "better-md.shortcuts",
   recentFolders: "better-md.recent-folders",

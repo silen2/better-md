@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { DEMO_WORKSPACE_ROOT } from "./lib/demoWorkspace";
+import * as desktop from "./lib/desktop";
+import { preferenceKeys } from "./lib/preferences";
 
 describe("App end-to-end workspace flows", () => {
   beforeEach(() => {
@@ -84,5 +87,50 @@ describe("App end-to-end workspace flows", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "安静阅读与编辑你的本地文档" })).toBeInTheDocument();
     });
+  });
+
+  it("prunes deleted recent folders automatically and blocks opening vanished folders", async () => {
+    const deletedFolder = "D:\\Projects\\Deleted-Project";
+    window.localStorage.setItem(
+      preferenceKeys.recentFolders,
+      JSON.stringify([deletedFolder, DEMO_WORKSPACE_ROOT]),
+    );
+    window.history.pushState({}, "", "/?demo=1");
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.queryByText("Deleted-Project")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("Folio-Guide")).toBeInTheDocument();
+
+    // Simulate the remaining valid folder getting deleted after the welcome view rendered
+    const existsSpy = vi.spyOn(desktop, "directoryExists").mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByRole("button", { name: /Folio-Guide/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    });
+    expect(screen.getByText(/文件夹不存在或已被删除/)).toBeInTheDocument();
+    // Stays on Welcome screen rather than jumping into an empty workspace
+    expect(screen.getByRole("heading", { name: "安静阅读与编辑你的本地文档" })).toBeInTheDocument();
+    existsSpy.mockRestore();
+  });
+
+  it("returns to welcome with an error dialog when launched with a deleted workspace path", async () => {
+    const deletedFolder = "D:\\Projects\\Removed-Workspace";
+    window.history.pushState(
+      {},
+      "",
+      `/?demo=1&workspace=${encodeURIComponent(deletedFolder)}`,
+    );
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "安静阅读与编辑你的本地文档" })).toBeInTheDocument();
+    });
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.getByText(/当前工作区文件夹不存在或已被删除/)).toBeInTheDocument();
   });
 });

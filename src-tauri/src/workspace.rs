@@ -103,9 +103,35 @@ pub fn scan(path: &Path, extensions: &[String]) -> Vec<FileNode> {
     nodes.sort_by_key(|node| (!node.is_dir, node.name.to_lowercase()));
     nodes
 }
+pub fn scan_root(path: &Path, extensions: &[String]) -> Result<Vec<FileNode>, String> {
+    if !path.exists() {
+        return Err("Workspace folder does not exist or has been deleted.".into());
+    }
+    if !path.is_dir() {
+        return Err("Workspace path is not a folder.".into());
+    }
+    fs::read_dir(path).map_err(|error| error.to_string())?;
+    Ok(scan(path, extensions))
+}
+
 #[tauri::command]
-pub fn scan_workspace(root: String, extensions: Vec<String>) -> Vec<FileNode> {
-    scan(Path::new(&root), &extensions)
+pub fn scan_workspace(root: String, extensions: Vec<String>) -> Result<Vec<FileNode>, String> {
+    scan_root(Path::new(&root), &extensions)
+}
+
+pub fn filter_existing_dirs(paths: &[String]) -> Vec<String> {
+    paths
+        .iter()
+        .filter(|path| Path::new(path).is_dir())
+        .cloned()
+        .collect()
+}
+
+#[tauri::command]
+pub async fn filter_existing_directories(paths: Vec<String>) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || filter_existing_dirs(&paths))
+        .await
+        .unwrap_or_default()
 }
 #[tauri::command]
 pub fn read_text_file(path: String) -> Result<String, String> {
@@ -131,7 +157,7 @@ pub fn write_text_file_in_workspace(root: &Path, path: &Path, content: &str) -> 
         .duration_since(UNIX_EPOCH)
         .map_err(|error| error.to_string())?
         .as_nanos();
-    let temporary = parent.join(format!(".bettermd-{suffix}.tmp"));
+    let temporary = parent.join(format!(".folio-{suffix}.tmp"));
     let result = (|| -> Result<(), String> {
         let mut file = File::create(&temporary).map_err(|error| error.to_string())?;
         file.write_all(content.as_bytes())
@@ -476,6 +502,33 @@ mod tests {
         );
 
         assert!(resolve_drop_path(&root.join("image.png")).is_err());
+        fs::remove_dir_all(root).expect("cleanup");
+    }
+    #[test]
+    fn validates_workspace_root_and_filters_existing_directories() {
+        let root = fixture();
+        let docs = root.join("docs");
+        let missing = root.join("deleted-project");
+        let file = root.join("README.md");
+
+        assert!(scan_root(&root, &["md".into(), "json".into()]).is_ok());
+        assert!(scan_root(&missing, &["md".into()]).is_err());
+        assert!(scan_root(&file, &["md".into()]).is_err());
+
+        let input = vec![
+            root.to_string_lossy().into_owned(),
+            missing.to_string_lossy().into_owned(),
+            file.to_string_lossy().into_owned(),
+            docs.to_string_lossy().into_owned(),
+        ];
+        let existing = filter_existing_dirs(&input);
+        assert_eq!(
+            existing,
+            vec![
+                root.to_string_lossy().into_owned(),
+                docs.to_string_lossy().into_owned(),
+            ]
+        );
         fs::remove_dir_all(root).expect("cleanup");
     }
 }

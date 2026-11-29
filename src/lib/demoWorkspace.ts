@@ -1,13 +1,13 @@
 import type { FileKind, FileNode, SearchMatch } from "../types/workspace";
 
-export const DEMO_WORKSPACE_ROOT = "D:\\Documents\\BetterMD-Guide";
+export const DEMO_WORKSPACE_ROOT = "D:\\Documents\\Folio-Guide";
 
 const demoFiles = new Map<string, string>([
   [
     `${DEMO_WORKSPACE_ROOT}\\README.md`,
-    `# BetterMD 阅读工作台
+    `# Folio 阅读工作台
 
-欢迎体验焕然一新的 **BetterMD** —— 一款为本地文档而设计的极简桌面阅读与编辑工具。
+欢迎体验焕然一新的 **Folio** —— 一款为本地文档而设计的极简桌面阅读与编辑工具。
 
 > 好的工具应当安静退居幕后，把视觉焦点完整留给文字与数据。
 
@@ -36,7 +36,7 @@ export function greet(theme: "light" | "paper" | "dark") {
   ],
   [
     `${DEMO_WORKSPACE_ROOT}\\notes\\reading-notes.txt`,
-    `BetterMD 设计备忘录
+    `Folio 设计备忘录
 ====================
 
 1. 留白优先：减少不必要的装饰线与霓虹渐变，用克制的对比度划分信息层级。
@@ -48,8 +48,8 @@ export function greet(theme: "light" | "paper" | "dark") {
     `${DEMO_WORKSPACE_ROOT}\\data\\settings.json`,
     JSON.stringify(
       {
-        app: "BetterMD",
-        version: "0.2.0",
+        app: "Folio",
+        version: "0.4.0",
         appearance: {
           themes: ["light", "paper", "dark", "system"],
           defaultTheme: "system",

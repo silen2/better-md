@@ -131,6 +131,14 @@ export function usePreferences() {
     setRecentFolders((prev) => prev.filter((item) => item !== folder));
   }, []);
 
+  const keepExistingRecentFolders = useCallback((existing: string[]) => {
+    const existingSet = new Set(existing);
+    setRecentFolders((prev) => {
+      const next = prev.filter((item) => existingSet.has(item));
+      return next.length === prev.length ? prev : next;
+    });
+  }, []);
+
   const clearRecentFolders = useCallback(() => {
     setRecentFolders([]);
   }, []);
@@ -152,6 +160,7 @@ export function usePreferences() {
     recentFolders,
     recordRecentFolder,
     removeRecentFolder,
+    keepExistingRecentFolders,
     clearRecentFolders,
     sidebarWidth,
     setSidebarWidth,

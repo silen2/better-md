@@ -1,4 +1,4 @@
-name: Release BetterMD
+name: Release Folio
 
 on:
   push:
@@ -32,8 +32,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         with:
           tagName: app-v__VERSION__
-          releaseName: BetterMD v__VERSION__
-          releaseBody: "BetterMD 自动构建发布。"
+          releaseName: Folio v__VERSION__
+          releaseBody: "Folio 自动构建发布。"
           releaseDraft: false
           prerelease: false
           args: --bundles nsis

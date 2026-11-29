@@ -114,14 +114,14 @@ describe("json", () => {
 
 describe("search", () => {
   it("finds case-insensitive line matches, line ranges, and highlight segments", () => {
-    const text = "First line\nSecond BetterMD line\nThird line";
-    expect(findInText(text, "bettermd", "a.md")).toEqual([
-      { path: "a.md", line: 2, text: "Second BetterMD line" },
+    const text = "First line\nSecond Folio line\nThird line";
+    expect(findInText(text, "folio", "a.md")).toEqual([
+      { path: "a.md", line: 2, text: "Second Folio line" },
     ]);
-    expect(lineRange(text, 2)).toEqual({ start: 11, end: 31 });
-    expect(splitHighlightSegments("Hello BetterMD!", "bettermd")).toEqual([
+    expect(lineRange(text, 2)).toEqual({ start: 11, end: 28 });
+    expect(splitHighlightSegments("Hello Folio!", "folio")).toEqual([
       { text: "Hello ", match: false },
-      { text: "BetterMD", match: true },
+      { text: "Folio", match: true },
       { text: "!", match: false },
     ]);
   });

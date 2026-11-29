@@ -316,14 +316,14 @@ describe("EditorHeader and MarkdownEditor", () => {
     const onNotify = vi.fn();
     render(
       <JsonTreeView
-        value={JSON.stringify({ app: "BetterMD", nested: { count: 3 } })}
+        value={JSON.stringify({ app: "Folio", nested: { count: 3 } })}
         onSwitchToCode={vi.fn()}
         onNotify={onNotify}
         t={t}
       />,
     );
 
-    expect(screen.getByText("BetterMD", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("Folio", { exact: false })).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText("筛选键或值…"), { target: { value: "count" } });
     expect(screen.getByText("count")).toBeInTheDocument();
     fireEvent.click(screen.getAllByTitle(/复制路径/)[0]);
@@ -377,14 +377,14 @@ describe("Overlays (Settings, Search, Entry, Confirm)", () => {
 
   it("navigates and selects highlighted matches in SearchModal", () => {
     const onSelectMatch = vi.fn();
-    const match = { path: "D:\\ws\\README.md", line: 4, text: "Hello BetterMD" };
+    const match = { path: "D:\\ws\\README.md", line: 4, text: "Hello Folio" };
 
     render(
       <SearchModal
         scope="project"
         hasActiveFile
         workspaceRoot="D:\\ws"
-        query="BetterMD"
+        query="Folio"
         matches={[match]}
         onScopeChange={vi.fn()}
         onQueryChange={vi.fn()}
@@ -395,7 +395,7 @@ describe("Overlays (Settings, Search, Entry, Confirm)", () => {
       />,
     );
 
-    const input = screen.getByDisplayValue("BetterMD");
+    const input = screen.getByDisplayValue("Folio");
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onSelectMatch).toHaveBeenCalledWith(match);
   });

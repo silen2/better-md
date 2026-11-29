@@ -14,7 +14,7 @@ import {
   SlidersHorizontal,
   Sun,
 } from "lucide-react";
-import appIcon from "../../assets/bettermd-icon.png";
+import appIcon from "../../assets/folio-icon.png";
 import type {
   FileKind,
   FileNode,
@@ -155,7 +155,7 @@ export function Sidebar({
           aria-expanded={menuOpen}
           onClick={onToggleMenu}
         >
-          <img src={appIcon} alt="BetterMD" />
+          <img src={appIcon} alt="Folio" />
           <span className="sidebar-workspace-name">{workspaceName}</span>
           <ChevronDown size={13} strokeWidth={2} className="sidebar-workspace-chevron" />
         </button>

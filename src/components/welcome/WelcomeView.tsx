@@ -15,7 +15,7 @@ import {
   Table,
   X,
 } from "lucide-react";
-import appIcon from "../../assets/bettermd-icon.png";
+import appIcon from "../../assets/folio-icon.png";
 import type { ThemePreference } from "../../types/workspace";
 import type { Translator } from "../../lib/i18n";
 import { baseName } from "../../lib/paths";
@@ -85,8 +85,8 @@ export function WelcomeView({
           aria-expanded={menuOpen}
           onClick={onToggleMenu}
         >
-          <img src={appIcon} alt="BetterMD" />
-          <span>BetterMD</span>
+          <img src={appIcon} alt="Folio" />
+          <span>Folio</span>
           <ChevronDown size={13} strokeWidth={2} style={{ color: "var(--text-muted)" }} />
         </button>
 
@@ -142,7 +142,7 @@ export function WelcomeView({
           <section className="welcome-editorial">
             <div className="welcome-badge-row">
               <div className="welcome-emblem">
-                <img src={appIcon} alt="BetterMD" />
+                <img src={appIcon} alt="Folio" />
               </div>
               <span className="welcome-eyebrow">{t("本地文档阅读工作台")}</span>
             </div>
