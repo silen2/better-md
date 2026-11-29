@@ -13,6 +13,7 @@ import type {
   AppearanceSettings,
   Locale,
   ShortcutSettings,
+  TextTypeSettings,
   ThemePreference,
   UpdateStatus,
   ViewMode,
@@ -27,7 +28,7 @@ export interface SettingsModalProps {
   initialTab?: SettingsTab;
   locale: Locale;
   appearance: AppearanceSettings;
-  markdownView: ViewMode;
+  textTypes: TextTypeSettings;
   shortcuts: ShortcutSettings;
   recentCount: number;
   updateStatus: UpdateStatus;
@@ -38,6 +39,9 @@ export interface SettingsModalProps {
   onChangeFontSize: (size: number) => void;
   onChangeLineHeight: (lineHeight: number) => void;
   onChangeMarkdownView: (mode: ViewMode) => void;
+  onToggleMarkdownSyncScroll: (enabled: boolean) => void;
+  onToggleAutoSave: (enabled: boolean) => void;
+  onChangeAutoSaveDelay: (delayMs: number) => void;
   onChangeShortcut: (key: keyof ShortcutSettings, value: string) => void;
   onClearRecent: () => void;
   onCheckUpdates: () => void;
@@ -64,7 +68,7 @@ export function SettingsModal({
   initialTab = "appearance",
   locale,
   appearance,
-  markdownView,
+  textTypes,
   shortcuts,
   recentCount,
   updateStatus,
@@ -75,6 +79,9 @@ export function SettingsModal({
   onChangeFontSize,
   onChangeLineHeight,
   onChangeMarkdownView,
+  onToggleMarkdownSyncScroll,
+  onToggleAutoSave,
+  onChangeAutoSaveDelay,
   onChangeShortcut,
   onClearRecent,
   onCheckUpdates,
@@ -343,32 +350,94 @@ export function SettingsModal({
             )}
 
             {tab === "reading" && (
-              <section className="settings-section">
-                <h3 className="settings-section-title">{t("Markdown 默认视图")}</h3>
-                <p className="settings-section-desc">
-                  {t("每次打开 Markdown 文件时自动使用的默认视图模式。")}
-                </p>
-                <div>
-                  <div className="segmented">
-                    {(
-                      [
-                        ["text", "源码模式"],
-                        ["split", "分栏"],
-                        ["preview", "阅读"],
-                      ] as const
-                    ).map(([mode, label]) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        className={`segmented-item ${markdownView === mode ? "is-selected" : ""}`}
-                        onClick={() => onChangeMarkdownView(mode)}
-                      >
-                        {t(label)}
-                      </button>
-                    ))}
+              <>
+                <section className="settings-section">
+                  <h3 className="settings-section-title">{t("Markdown 默认视图")}</h3>
+                  <p className="settings-section-desc">
+                    {t("每次打开 Markdown 文件时自动使用的默认视图模式。")}
+                  </p>
+                  <div>
+                    <div className="segmented">
+                      {(
+                        [
+                          ["text", "源码模式"],
+                          ["split", "分栏"],
+                          ["preview", "阅读"],
+                        ] as const
+                      ).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          className={`segmented-item ${textTypes.markdownView === mode ? "is-selected" : ""}`}
+                          onClick={() => onChangeMarkdownView(mode)}
+                        >
+                          {t(label)}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              </section>
+                </section>
+
+                <section className="settings-section">
+                  <div className="settings-inline-row">
+                    <div>
+                      <h3 className="settings-section-title">{t("Markdown 分栏同步滚动")}</h3>
+                      <p className="settings-section-desc">
+                        {t("分栏模式下源码区与预览区双向联动滚动。")}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={textTypes.markdownSyncScroll}
+                      aria-label={t("Markdown 分栏同步滚动")}
+                      className={`toggle-switch ${textTypes.markdownSyncScroll ? "is-on" : ""}`}
+                      onClick={() => onToggleMarkdownSyncScroll(!textTypes.markdownSyncScroll)}
+                    >
+                      <span className="toggle-thumb" />
+                    </button>
+                  </div>
+                </section>
+
+                <section className="settings-section">
+                  <div className="settings-inline-row">
+                    <div>
+                      <h3 className="settings-section-title">{t("自动保存")}</h3>
+                      <p className="settings-section-desc">
+                        {t("编辑后自动延迟保存当前文档，减少手动按 Ctrl+S 的负担。")}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={textTypes.autoSave}
+                      aria-label={t("自动保存")}
+                      className={`toggle-switch ${textTypes.autoSave ? "is-on" : ""}`}
+                      onClick={() => onToggleAutoSave(!textTypes.autoSave)}
+                    >
+                      <span className="toggle-thumb" />
+                    </button>
+                  </div>
+
+                  {textTypes.autoSave && (
+                    <div className="settings-inline-row" style={{ marginTop: 6 }}>
+                      <span className="field-label">{t("保存延迟")}</span>
+                      <div className="segmented">
+                        {[800, 1200, 2500].map((delay) => (
+                          <button
+                            key={delay}
+                            type="button"
+                            className={`segmented-item ${textTypes.autoSaveDelayMs === delay ? "is-selected" : ""}`}
+                            onClick={() => onChangeAutoSaveDelay(delay)}
+                          >
+                            {t("{ms} 毫秒", { ms: delay })}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              </>
             )}
 
             {tab === "shortcuts" && (

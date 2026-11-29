@@ -1,5 +1,5 @@
 /* ============================================================================
-   Empty Workspace State
+   Empty Workspace State & Lazy Loading State
    ============================================================================ */
 .editor-empty {
   flex: 1;
@@ -18,35 +18,38 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
-  color: var(--text-muted);
+  color: var(--accent-text);
+  box-shadow: var(--shadow-xs);
 }
 
 .editor-empty h2 {
   margin: 4px 0 0;
-  font-size: 17px;
-  font-weight: 620;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
   color: var(--text-primary);
 }
 
 .editor-empty p {
   margin: 0;
-  max-width: 340px;
+  max-width: 350px;
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.65;
   color: var(--text-secondary);
+  text-wrap: balance;
 }
 
 .editor-empty-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 /* ============================================================================
@@ -77,7 +80,7 @@
   border: 0;
   outline: none;
   resize: none;
-  padding: 28px 36px 56px;
+  padding: 28px 36px 64px;
   background: transparent;
   color: var(--text-primary);
   font-family: var(--editor-font), var(--font-mono);
@@ -96,12 +99,12 @@
 }
 
 .plain-text-stage .source-textarea {
-  max-width: 960px;
+  max-width: 920px;
   margin: 0 auto;
-  padding: 32px 44px 64px;
+  padding: 36px 48px 72px;
 }
 
-/* Markdown Split & Preview */
+/* Markdown Split, Preview & Collapsible TOC Rail */
 .markdown-stage {
   flex: 1;
   min-height: 0;
@@ -112,13 +115,14 @@
 
 .markdown-stage.is-split .source-pane {
   flex: 0 0 auto;
+  background: var(--bg-surface);
   border-right: 1px solid var(--border-subtle);
 }
 
 .markdown-stage.is-text .source-textarea {
-  max-width: 860px;
+  max-width: 840px;
   margin: 0 auto;
-  padding: 32px 44px 64px;
+  padding: 36px 48px 72px;
 }
 
 .markdown-preview-scroll {
@@ -129,23 +133,89 @@
   background: var(--bg-canvas);
 }
 
+/* Right-Side Document Outline (TOC) */
+.markdown-outline {
+  width: 214px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  user-select: none;
+}
+
+.markdown-outline-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 14px 8px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.markdown-outline-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 8px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.outline-item {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.outline-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.outline-item.level-1 { font-weight: 600; color: var(--text-primary); }
+.outline-item.level-2 { padding-left: 16px; }
+.outline-item.level-3 { padding-left: 26px; font-size: 11.5px; color: var(--text-muted); }
+
+.outline-empty {
+  padding: 16px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 /* ============================================================================
-   Publication-Grade Markdown Typography (Craft / Notion / iA Writer)
+   Publication-Grade Markdown Typography
    ============================================================================ */
 .markdown-article {
   max-width: 740px;
   margin: 0 auto;
-  padding: 34px 44px 80px;
+  padding: 38px 46px 88px;
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 15.5px;
-  line-height: 1.78;
+  line-height: 1.8;
   word-wrap: break-word;
 }
 
 .markdown-stage.is-split .markdown-article {
-  max-width: 720px;
-  padding: 28px 32px 72px;
+  max-width: 700px;
+  padding: 30px 34px 76px;
 }
 
 .markdown-article > :first-child {
@@ -160,29 +230,30 @@
 .markdown-article h6 {
   font-family: var(--font-display);
   color: var(--text-primary);
-  font-weight: 680;
-  letter-spacing: -0.025em;
-  line-height: 1.3;
-  margin: 1.65em 0 0.6em;
+  font-weight: 690;
+  letter-spacing: -0.028em;
+  line-height: 1.28;
+  margin: 1.75em 0 0.62em;
+  scroll-margin-top: 24px;
 }
 
 .markdown-article h1 {
-  font-size: 1.95em;
+  font-size: 2em;
   padding-bottom: 0.35em;
   border-bottom: 1px solid var(--border-subtle);
 }
 
 .markdown-article h2 {
   font-size: 1.48em;
-  padding-bottom: 0.25em;
+  padding-bottom: 0.22em;
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.markdown-article h3 { font-size: 1.22em; }
-.markdown-article h4 { font-size: 1.05em; }
+.markdown-article h3 { font-size: 1.2em; }
+.markdown-article h4 { font-size: 1.04em; }
 
 .markdown-article p {
-  margin: 0 0 1.05em;
+  margin: 0 0 1.08em;
 }
 
 .markdown-article a {
@@ -203,10 +274,10 @@
 }
 
 .markdown-article blockquote {
-  margin: 1.2em 0;
-  padding: 10px 18px;
+  margin: 1.3em 0;
+  padding: 12px 18px;
   border-left: 3px solid var(--accent);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
   background: var(--bg-blockquote);
   color: var(--text-secondary);
 }
@@ -217,12 +288,12 @@
 
 .markdown-article ul,
 .markdown-article ol {
-  margin: 0 0 1.05em;
-  padding-left: 1.6em;
+  margin: 0 0 1.08em;
+  padding-left: 1.55em;
 }
 
 .markdown-article li {
-  margin: 0.32em 0;
+  margin: 0.36em 0;
 }
 
 .markdown-article li > p {
@@ -238,30 +309,80 @@
   border: 0;
   height: 1px;
   background: var(--border-subtle);
-  margin: 2em 0;
+  margin: 2.2em 0;
 }
 
 .markdown-article code {
   font-family: var(--editor-font), var(--font-mono);
-  font-size: 0.87em;
+  font-size: 0.86em;
   padding: 2px 6px;
-  border-radius: 5px;
+  border-radius: 5.5px;
   background: var(--bg-code);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
 }
 
-.markdown-article pre {
-  margin: 1.25em 0;
-  padding: 16px 18px;
+/* Crafted Code Block Card with Language Pill + Copy Button */
+.md-code-card {
+  margin: 1.35em 0;
   border-radius: var(--radius-md);
-  background: var(--bg-code);
   border: 1px solid var(--border-subtle);
-  overflow-x: auto;
-  line-height: 1.62;
+  background: var(--bg-code);
+  overflow: hidden;
 }
 
-.markdown-article pre code {
+.md-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  padding: 0 10px 0 14px;
+  background: var(--bg-code-header);
+  border-bottom: 1px solid var(--border-subtle);
+  user-select: none;
+}
+
+.md-code-lang {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.md-code-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.md-code-copy:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.md-code-card pre {
+  margin: 0;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow-x: auto;
+  line-height: 1.65;
+}
+
+.md-code-card pre code {
   padding: 0;
   border: 0;
   background: transparent;
@@ -271,16 +392,16 @@
 .markdown-article table {
   width: 100%;
   border-collapse: collapse;
-  margin: 1.3em 0;
-  font-size: 14px;
+  margin: 1.35em 0;
+  font-size: 13.5px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 
 .markdown-article th,
 .markdown-article td {
-  padding: 9px 13px;
+  padding: 10px 14px;
   text-align: left;
   border-bottom: 1px solid var(--border-subtle);
   border-right: 1px solid var(--border-subtle);
@@ -312,7 +433,7 @@
 }
 
 /* ============================================================================
-   JSON CodeMirror Surface (Token-synchronized across all 3 themes)
+   JSON CodeMirror Surface
    ============================================================================ */
 .json-stage {
   flex: 1;
@@ -385,8 +506,50 @@
 .cm-rainbow-bracket-5 { color: var(--bracket-5); font-weight: 600; }
 
 /* ============================================================================
-   CSV AG Grid Surface (Token-synchronized across all 3 themes)
+   CSV AG Grid Surface + Inline Quick Filter Strip
    ============================================================================ */
+.csv-wrapper {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-canvas);
+}
+
+.csv-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.csv-filter-icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.csv-filter-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+}
+
+.csv-filter-input:focus-visible {
+  outline: none;
+}
+
+.csv-filter-input::placeholder {
+  color: var(--text-muted);
+}
+
 .csv-stage {
   flex: 1;
   min-height: 0;
@@ -403,4 +566,166 @@
 .csv-stage .ag-cell.csv-search-hit {
   background: var(--highlight-bg) !important;
   box-shadow: inset 0 0 0 1.5px var(--highlight-border);
+}
+
+/* ============================================================================
+   JSON Tree Explorer Surface
+   ============================================================================ */
+.json-tree-wrapper {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-canvas);
+}
+
+.json-node-count {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.json-tree-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 12px 48px 4px;
+  font-family: var(--editor-font), var(--font-mono);
+  font-size: var(--editor-font-size);
+  line-height: 1.6;
+}
+
+.json-tree-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding-right: 12px;
+  border-radius: 6px;
+  transition: background var(--transition-fast);
+}
+
+.json-tree-row:hover {
+  background: var(--bg-hover);
+}
+
+.json-tree-row.is-match {
+  background: var(--highlight-bg);
+}
+
+.json-tree-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.json-tree-toggle:hover {
+  background: var(--bg-pressed);
+}
+
+.json-tree-spacer {
+  width: 18px;
+  flex-shrink: 0;
+}
+
+.json-tree-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  overflow: hidden;
+  cursor: default;
+}
+
+.json-key {
+  color: var(--json-key);
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.json-key.is-index {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.json-colon {
+  color: var(--text-muted);
+}
+
+.json-summary {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--bg-surface-subtle);
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.json-val {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.json-val.is-string { color: var(--json-string); }
+.json-val.is-number { color: var(--json-number); }
+.json-val.is-bool { color: var(--json-bool); font-weight: 550; }
+.json-val.is-null { color: var(--json-null); font-style: italic; }
+
+.json-key.is-hit,
+.json-val.is-hit {
+  text-decoration: underline;
+  text-decoration-color: var(--highlight-border);
+  text-underline-offset: 2px;
+}
+
+.json-tree-actions {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 16px;
+  background: linear-gradient(90deg, transparent, var(--bg-canvas) 18%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition-fast);
+}
+
+.json-tree-row:hover .json-tree-actions,
+.json-tree-row:focus-within .json-tree-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.json-action-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  transition:
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.json-action-pill:hover {
+  border-color: var(--border-default);
+  color: var(--text-primary);
 }

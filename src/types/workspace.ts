@@ -1,6 +1,7 @@
 export type FileKind = "md" | "json" | "text" | "csv";
 export type EntryKind = FileKind | "folder";
 export type ViewMode = "text" | "split" | "preview";
+export type JsonViewMode = "code" | "tree";
 export type CsvViewMode = "table" | "text";
 export type Locale = "zh-CN" | "en-US";
 export type ThemePreference = "light" | "paper" | "dark" | "system";
@@ -26,6 +27,21 @@ export interface FileNode {
 export interface StartupFile {
   path: string;
   workspace: string;
+}
+
+export interface DropTarget {
+  workspace: string;
+  file?: string | null;
+}
+
+export interface OpenTab {
+  node: FileNode;
+  content: string;
+  savedContent: string;
+  viewMode: ViewMode;
+  jsonViewMode: JsonViewMode;
+  csvViewMode: CsvViewMode;
+  csvHasHeader: boolean;
 }
 
 export interface SearchMatch {
@@ -63,4 +79,7 @@ export interface AppearanceSettings {
 
 export interface TextTypeSettings {
   markdownView: ViewMode;
+  markdownSyncScroll: boolean;
+  autoSave: boolean;
+  autoSaveDelayMs: number;
 }

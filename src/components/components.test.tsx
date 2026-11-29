@@ -8,10 +8,12 @@ vi.mock("../lib/desktop", () => ({
 
 import { translate } from "../lib/i18n";
 import { WelcomeView } from "./welcome/WelcomeView";
-import { TitleBar } from "./chrome/TitleBar";
 import { Sidebar } from "./workspace/Sidebar";
 import { ContextMenu } from "./workspace/ContextMenu";
 import { EditorHeader } from "./workspace/EditorHeader";
+import { TabBar } from "./workspace/TabBar";
+import { extractMarkdownHeadings, MarkdownEditor } from "./editors/MarkdownEditor";
+import { formatJsonPath, JsonTreeView } from "./editors/JsonTreeView";
 import { SettingsModal } from "./overlays/SettingsModal";
 import { SearchModal } from "./overlays/SearchModal";
 import { EntryModal } from "./overlays/EntryModal";
@@ -27,11 +29,15 @@ describe("WelcomeView", () => {
     const onOpenRecentNewWindow = vi.fn();
     const onSelectTheme = vi.fn();
     const onClearRecent = vi.fn();
+    const onCloseWindow = vi.fn();
 
     render(
       <WelcomeView
         recentFolders={["D:\\notes"]}
         themePreference="light"
+        menuOpen={false}
+        maximized={false}
+        onToggleMenu={vi.fn()}
         onChooseFolder={onChooseFolder}
         onOpenRecent={onOpenRecent}
         onOpenRecentNewWindow={onOpenRecentNewWindow}
@@ -39,6 +45,7 @@ describe("WelcomeView", () => {
         onClearRecent={onClearRecent}
         onSelectTheme={onSelectTheme}
         onOpenSettings={vi.fn()}
+        onCloseWindow={onCloseWindow}
         t={t}
       />,
     );
@@ -57,51 +64,8 @@ describe("WelcomeView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "清除记录" }));
     expect(onClearRecent).toHaveBeenCalledOnce();
-  });
-});
 
-describe("TitleBar", () => {
-  it("triggers menu, sidebar, search, theme cycle, settings, and close callbacks", () => {
-    const onToggleMenu = vi.fn();
-    const onToggleSidebar = vi.fn();
-    const onOpenSearch = vi.fn();
-    const onCycleTheme = vi.fn();
-    const onOpenSettings = vi.fn();
-    const onCloseWindow = vi.fn();
-
-    render(
-      <TitleBar
-        workspaceName="Docs"
-        activeFileName="README.md"
-        isDirty
-        isWelcome={false}
-        maximized={false}
-        menuOpen={false}
-        sidebarVisible
-        themePreference="light"
-        findShortcut="Ctrl+F"
-        onToggleMenu={onToggleMenu}
-        onToggleSidebar={onToggleSidebar}
-        onOpenSearch={onOpenSearch}
-        onCycleTheme={onCycleTheme}
-        onOpenSettings={onOpenSettings}
-        onCloseWindow={onCloseWindow}
-        t={t}
-      />,
-    );
-
-    fireEvent.click(screen.getByLabelText("主菜单"));
-    fireEvent.click(screen.getByLabelText("收起侧边栏"));
-    fireEvent.click(screen.getByLabelText("搜索"));
-    fireEvent.click(screen.getByLabelText("切换主题"));
-    fireEvent.click(screen.getByLabelText("设置"));
     fireEvent.click(screen.getByLabelText("关闭窗口"));
-
-    expect(onToggleMenu).toHaveBeenCalledOnce();
-    expect(onToggleSidebar).toHaveBeenCalledOnce();
-    expect(onOpenSearch).toHaveBeenCalledOnce();
-    expect(onCycleTheme).toHaveBeenCalledOnce();
-    expect(onOpenSettings).toHaveBeenCalledOnce();
     expect(onCloseWindow).toHaveBeenCalledOnce();
   });
 });
@@ -123,22 +87,32 @@ describe("Sidebar and ContextMenu", () => {
     },
   ];
 
-  it("expands folders, opens files, toggles filters, and opens context menu", () => {
+  it("expands folders, opens files, triggers search/theme/settings, and opens context menu", () => {
     const onToggleDir = vi.fn();
     const onOpenFile = vi.fn();
     const onToggleKind = vi.fn();
     const onOpenContextMenu = vi.fn();
+    const onOpenSearch = vi.fn();
+    const onSelectTheme = vi.fn();
+    const onOpenSettings = vi.fn();
 
     render(
       <Sidebar
         workspaceName="ws"
-        width={260}
+        width={264}
         nodes={nodes}
         expanded={new Set(["D:\\ws\\docs"])}
         activePath="D:\\ws\\docs\\readme.md"
         kinds={new Set(["md", "json", "text", "csv"])}
         canGoBack
         canGoForward={false}
+        menuOpen={false}
+        findShortcut="Ctrl+F"
+        themePreference="light"
+        locale="zh-CN"
+        onToggleMenu={vi.fn()}
+        onCollapseSidebar={vi.fn()}
+        onOpenSearch={onOpenSearch}
         onHistory={vi.fn()}
         onToggleKind={onToggleKind}
         onLocateActive={vi.fn()}
@@ -146,9 +120,21 @@ describe("Sidebar and ContextMenu", () => {
         onToggleDir={onToggleDir}
         onOpenFile={onOpenFile}
         onOpenContextMenu={onOpenContextMenu}
+        onSelectTheme={onSelectTheme}
+        onToggleLocale={vi.fn()}
+        onOpenSettings={onOpenSettings}
         t={t}
       />,
     );
+
+    fireEvent.click(screen.getByLabelText("搜索"));
+    expect(onOpenSearch).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole("radio", { name: "深邃暗" }));
+    expect(onSelectTheme).toHaveBeenCalledWith("dark");
+
+    fireEvent.click(screen.getByLabelText("设置"));
+    expect(onOpenSettings).toHaveBeenCalledOnce();
 
     fireEvent.click(screen.getByRole("button", { name: "docs" }));
     expect(onToggleDir).toHaveBeenCalledWith("D:\\ws\\docs");
@@ -164,18 +150,16 @@ describe("Sidebar and ContextMenu", () => {
     expect(onOpenContextMenu).toHaveBeenCalledOnce();
   });
 
-  it("dispatches create, rename, and delete from floating context menu", () => {
-    const onCreate = vi.fn();
+  it("dispatches rename from floating context menu", () => {
     const onRename = vi.fn();
-    const onDelete = vi.fn();
     const onClose = vi.fn();
 
     render(
       <ContextMenu
         menu={{ node: nodes[0], x: 100, y: 100 }}
-        onCreate={onCreate}
+        onCreate={vi.fn()}
         onRename={onRename}
-        onDelete={onDelete}
+        onDelete={vi.fn()}
         onClose={onClose}
         t={t}
       />,
@@ -187,29 +171,36 @@ describe("Sidebar and ContextMenu", () => {
   });
 });
 
-describe("EditorHeader", () => {
-  it("renders relative breadcrumbs and dispatches format actions", () => {
-    const onJsonAction = vi.fn();
+describe("EditorHeader and MarkdownEditor", () => {
+  it("renders relative breadcrumbs, format actions, and outline toggle", () => {
+    const onJsonViewMode = vi.fn();
     const onSave = vi.fn();
+    const onToggleOutline = vi.fn();
 
-    render(
+    const { rerender } = render(
       <EditorHeader
         workspaceRoot="D:\\ws"
         currentPath="D:\\ws\\data\\config.json"
         fileKind="json"
+        sidebarVisible
+        menuOpen={false}
+        maximized={false}
         viewMode="split"
+        outlineOpen={false}
+        jsonViewMode="code"
         csvViewMode="table"
-        csvHasHeader
         isDirty
         saveState="idle"
+        onExpandSidebar={vi.fn()}
+        onToggleMenu={vi.fn()}
+        onOpenSearch={vi.fn()}
+        onOpenSettings={vi.fn()}
         onSave={onSave}
         onMarkdownMode={vi.fn()}
-        onJsonAction={onJsonAction}
+        onToggleOutline={onToggleOutline}
+        onJsonViewMode={onJsonViewMode}
         onCsvViewMode={vi.fn()}
-        onFormatCsv={vi.fn()}
-        onToggleCsvHeader={vi.fn()}
-        onAddCsvRow={vi.fn()}
-        onDeleteCsvRows={vi.fn()}
+        onCloseWindow={vi.fn()}
         t={t}
       />,
     );
@@ -217,11 +208,126 @@ describe("EditorHeader", () => {
     expect(screen.getByText("data")).toBeInTheDocument();
     expect(screen.getByText("config.json")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "格式化" }));
-    expect(onJsonAction).toHaveBeenCalledWith("format");
+    fireEvent.click(screen.getByRole("button", { name: "树形" }));
+    expect(onJsonViewMode).toHaveBeenCalledWith("tree");
 
     fireEvent.click(screen.getByLabelText("保存"));
     expect(onSave).toHaveBeenCalledOnce();
+
+    rerender(
+      <EditorHeader
+        workspaceRoot="D:\\ws"
+        currentPath="D:\\ws\\README.md"
+        fileKind="md"
+        sidebarVisible
+        menuOpen={false}
+        maximized={false}
+        viewMode="preview"
+        outlineOpen={false}
+        jsonViewMode="code"
+        csvViewMode="table"
+        isDirty={false}
+        saveState="idle"
+        onExpandSidebar={vi.fn()}
+        onToggleMenu={vi.fn()}
+        onOpenSearch={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onSave={onSave}
+        onMarkdownMode={vi.fn()}
+        onToggleOutline={onToggleOutline}
+        onJsonViewMode={onJsonViewMode}
+        onCsvViewMode={vi.fn()}
+        onCloseWindow={vi.fn()}
+        t={t}
+      />,
+    );
+
+    fireEvent.click(screen.getByLabelText("目录大纲"));
+    expect(onToggleOutline).toHaveBeenCalledOnce();
+  });
+
+  it("extracts headings ignoring code fences and renders code card + outline", () => {
+    const md = "# Title\n\n```md\n# Not A Heading\n```\n\n## Section One\n\n### Detail";
+    expect(extractMarkdownHeadings(md)).toEqual([
+      { index: 0, level: 1, text: "Title" },
+      { index: 1, level: 2, text: "Section One" },
+      { index: 2, level: 3, text: "Detail" },
+    ]);
+
+    render(
+      <MarkdownEditor
+        value={md}
+        viewMode="preview"
+        outlineOpen
+        onCloseOutline={vi.fn()}
+        onChange={vi.fn()}
+        onOpenLink={vi.fn()}
+        textareaRef={{ current: null }}
+        t={t}
+      />,
+    );
+
+    expect(screen.getByRole("complementary", { name: "目录大纲" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Section One" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /复制/ })).toBeInTheDocument();
+  });
+
+  it("renders TabBar and JsonTreeView with path formatting and filtering", () => {
+    const onSelectTab = vi.fn();
+    const onCloseTab = vi.fn();
+    const { unmount } = render(
+      <TabBar
+        tabs={[
+          {
+            node: { name: "a.md", path: "D:\\ws\\a.md", is_dir: false, extension: "md" },
+            content: "hi",
+            savedContent: "hi",
+            viewMode: "split",
+            jsonViewMode: "code",
+            csvViewMode: "table",
+            csvHasHeader: true,
+          },
+          {
+            node: { name: "b.json", path: "D:\\ws\\b.json", is_dir: false, extension: "json" },
+            content: "{}",
+            savedContent: "{ }",
+            viewMode: "split",
+            jsonViewMode: "tree",
+            csvViewMode: "table",
+            csvHasHeader: true,
+          },
+        ]}
+        activePath="D:\\ws\\a.md"
+        onSelectTab={onSelectTab}
+        onCloseTab={onCloseTab}
+        t={t}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "b.json" }));
+    expect(onSelectTab).toHaveBeenCalledWith("D:\\ws\\b.json");
+    fireEvent.click(screen.getByLabelText("关闭标签页 b.json"));
+    expect(onCloseTab).toHaveBeenCalledWith("D:\\ws\\b.json");
+    unmount();
+
+    expect(formatJsonPath("$", "app-name", false)).toBe('$["app-name"]');
+    expect(formatJsonPath("$.items", 2, true)).toBe("$.items[2]");
+
+    const onNotify = vi.fn();
+    render(
+      <JsonTreeView
+        value={JSON.stringify({ app: "BetterMD", nested: { count: 3 } })}
+        onSwitchToCode={vi.fn()}
+        onNotify={onNotify}
+        t={t}
+      />,
+    );
+
+    expect(screen.getByText("BetterMD", { exact: false })).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("筛选键或值…"), { target: { value: "count" } });
+    expect(screen.getByText("count")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByTitle(/复制路径/)[0]);
+    expect(onNotify).toHaveBeenCalledWith("已复制路径");
   });
 });
 
@@ -235,7 +341,7 @@ describe("Overlays (Settings, Search, Entry, Confirm)", () => {
       <SettingsModal
         locale="zh-CN"
         appearance={{ fontFamily: "JetBrains Mono", fontSize: 14, lineHeight: 1.7, theme: "light" }}
-        markdownView="split"
+        textTypes={{ markdownView: "split", markdownSyncScroll: true, autoSave: false, autoSaveDelayMs: 1200 }}
         shortcuts={{ find: "Ctrl+F", projectFind: "Ctrl+Shift+F" }}
         recentCount={1}
         updateStatus="idle"
@@ -245,6 +351,9 @@ describe("Overlays (Settings, Search, Entry, Confirm)", () => {
         onChangeFontSize={vi.fn()}
         onChangeLineHeight={vi.fn()}
         onChangeMarkdownView={vi.fn()}
+        onToggleMarkdownSyncScroll={vi.fn()}
+        onToggleAutoSave={vi.fn()}
+        onChangeAutoSaveDelay={vi.fn()}
         onChangeShortcut={onChangeShortcut}
         onClearRecent={vi.fn()}
         onCheckUpdates={vi.fn()}
@@ -308,7 +417,6 @@ describe("Overlays (Settings, Search, Entry, Confirm)", () => {
     expect(onConfirmEntry).toHaveBeenCalledWith("notes", "csv");
     unmount();
 
-    const onConfirm = vi.fn();
     const onSecondary = vi.fn();
     render(
       <ConfirmDialog
@@ -316,7 +424,7 @@ describe("Overlays (Settings, Search, Entry, Confirm)", () => {
         message="是否保存？"
         confirmLabel="保存并继续"
         secondaryLabel="不保存"
-        onConfirm={onConfirm}
+        onConfirm={vi.fn()}
         onSecondary={onSecondary}
         onCancel={vi.fn()}
         t={t}

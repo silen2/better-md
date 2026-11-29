@@ -16,13 +16,16 @@ import {
   ViewPlugin,
   type DecorationSet,
 } from "@codemirror/view";
-import type { ResolvedTheme } from "../../types/workspace";
+import type { JsonTransform, ResolvedTheme } from "../../types/workspace";
+import type { Translator } from "../../lib/i18n";
 
 export interface JsonEditorProps {
   value: string;
   resolvedTheme: ResolvedTheme;
   onChange: (value: string) => void;
+  onAction: (action: JsonTransform) => void;
   editorRef: RefObject<ReactCodeMirrorRef>;
+  t: Translator;
 }
 
 const BRACKET_PALETTE_COUNT = 6;
@@ -97,7 +100,9 @@ export function JsonEditor({
   value,
   resolvedTheme,
   onChange,
+  onAction,
   editorRef,
+  t,
 }: JsonEditorProps) {
   const extensions = useMemo(() => {
     const isDark = resolvedTheme === "dark";
@@ -111,22 +116,68 @@ export function JsonEditor({
   }, [resolvedTheme]);
 
   return (
-    <div className="json-stage">
-      <CodeMirror
-        ref={editorRef}
-        value={value}
-        height="100%"
-        theme="none"
-        extensions={extensions}
-        onChange={onChange}
-        basicSetup={{
-          lineNumbers: true,
-          foldGutter: true,
-          highlightActiveLine: true,
-          highlightActiveLineGutter: true,
-          autocompletion: false,
-        }}
-      />
+    <div className="json-tree-wrapper">
+      <div className="csv-filter-bar" role="toolbar" aria-label={t("JSON 工具")}>
+        <div className="tool-group">
+          <button
+            type="button"
+            className="tool-btn"
+            title={t("格式化 JSON")}
+            onClick={() => onAction("format")}
+          >
+            {t("格式化")}
+          </button>
+          <button
+            type="button"
+            className="tool-btn"
+            title={t("压缩 JSON")}
+            onClick={() => onAction("minify")}
+          >
+            {t("压缩")}
+          </button>
+          <button
+            type="button"
+            className="tool-btn"
+            title={t("转义 JSON 文本")}
+            onClick={() => onAction("escape")}
+          >
+            {t("转义")}
+          </button>
+          <button
+            type="button"
+            className="tool-btn"
+            title={t("去转义 JSON 文本")}
+            onClick={() => onAction("unescape")}
+          >
+            {t("去转义")}
+          </button>
+          <button
+            type="button"
+            className="tool-btn"
+            title={t("校验 JSON 格式")}
+            onClick={() => onAction("validate")}
+          >
+            {t("校验")}
+          </button>
+        </div>
+      </div>
+      <div className="json-stage">
+        <CodeMirror
+          ref={editorRef}
+          value={value}
+          height="100%"
+          theme="none"
+          extensions={extensions}
+          onChange={onChange}
+          basicSetup={{
+            lineNumbers: true,
+            foldGutter: true,
+            highlightActiveLine: true,
+            highlightActiveLineGutter: true,
+            autocompletion: false,
+          }}
+        />
+      </div>
     </div>
   );
 }

@@ -30,6 +30,9 @@ export const defaultAppearance: AppearanceSettings = {
 
 export const defaultTextTypeSettings: TextTypeSettings = {
   markdownView: "split",
+  markdownSyncScroll: true,
+  autoSave: false,
+  autoSaveDelayMs: 1200,
 };
 
 export const DEFAULT_SIDEBAR_WIDTH = 264;

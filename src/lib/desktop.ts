@@ -3,7 +3,13 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { check } from "@tauri-apps/plugin-updater";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { FileKind, FileNode, SearchMatch, StartupFile } from "../types/workspace";
+import type {
+  DropTarget,
+  FileKind,
+  FileNode,
+  SearchMatch,
+  StartupFile,
+} from "../types/workspace";
 import {
   demoCreateEntry,
   demoDeleteEntry,
@@ -96,6 +102,10 @@ export async function searchWorkspace(
 export async function getStartupFile(): Promise<StartupFile | null> {
   if (!isDesktopRuntime()) return null;
   return invoke<StartupFile | null>("startup_file");
+}
+
+export async function resolveDropTarget(path: string): Promise<DropTarget> {
+  return invoke<DropTarget>("resolve_drop_target", { path });
 }
 
 export function chooseWorkspaceDirectory(title: string) {

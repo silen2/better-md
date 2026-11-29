@@ -15,6 +15,8 @@ export interface StatusBarProps {
   csvTable?: CsvTable;
   isDirty: boolean;
   saveState: SaveState;
+  autoSaveEnabled?: boolean;
+  showQuickControls: boolean;
   themePreference: ThemePreference;
   locale: Locale;
   onCycleTheme: () => void;
@@ -43,12 +45,20 @@ function ThemeMiniIcon({ theme }: { theme: ThemePreference }) {
   return <Monitor size={12} strokeWidth={2} />;
 }
 
+function estimateReadingMinutes(text: string): number {
+  const cjk = (text.match(/[\u4e00-\u9fff]/g) ?? []).length;
+  const words = (text.replace(/[\u4e00-\u9fff]/g, " ").match(/[A-Za-z0-9_]+/g) ?? []).length;
+  return Math.max(1, Math.ceil((cjk / 350) + (words / 220)));
+}
+
 export function StatusBar({
   fileKind,
   content,
   csvTable,
   isDirty,
   saveState,
+  autoSaveEnabled = false,
+  showQuickControls,
   themePreference,
   locale,
   onCycleTheme,
@@ -62,7 +72,7 @@ export function StatusBar({
     csvTable?.delimiter === "\t" ? "Tab" : csvTable?.delimiter ?? ",";
 
   return (
-    <footer className="statusbar">
+    <footer className="canvas-footer">
       <div className="statusbar-group">
         {fileKind ? (
           <>
@@ -87,6 +97,11 @@ export function StatusBar({
               <>
                 <span className="statusbar-item">{t("{lines} 行", { lines: lineCount })}</span>
                 <span className="statusbar-item">{t("{chars} 字符", { chars: charCount })}</span>
+                {fileKind === "md" && content.trim().length > 0 && (
+                  <span className="statusbar-item">
+                    {t("约 {minutes} 分钟阅读", { minutes: estimateReadingMinutes(content) })}
+                  </span>
+                )}
               </>
             )}
 
@@ -102,6 +117,9 @@ export function StatusBar({
       </div>
 
       <div className="statusbar-group">
+        {autoSaveEnabled && (
+          <span className="statusbar-badge">{t("已开启自动保存")}</span>
+        )}
         {fileKind && (
           <span className="statusbar-item">
             <span className={`statusbar-dot ${isDirty ? "is-dirty" : "is-saved"}`} />
@@ -113,24 +131,27 @@ export function StatusBar({
           </span>
         )}
 
-        <button
-          type="button"
-          className="statusbar-button"
-          title={t("切换主题")}
-          onClick={onCycleTheme}
-        >
-          <ThemeMiniIcon theme={themePreference} />
-          <span>{t(themeLabelKey(themePreference))}</span>
-        </button>
-
-        <button
-          type="button"
-          className="statusbar-button"
-          title={t("界面语言")}
-          onClick={onToggleLocale}
-        >
-          {locale === "zh-CN" ? "中文" : "EN"}
-        </button>
+        {showQuickControls && (
+          <>
+            <button
+              type="button"
+              className="statusbar-button"
+              title={t("切换主题")}
+              onClick={onCycleTheme}
+            >
+              <ThemeMiniIcon theme={themePreference} />
+              <span>{t(themeLabelKey(themePreference))}</span>
+            </button>
+            <button
+              type="button"
+              className="statusbar-button"
+              title={t("界面语言")}
+              onClick={onToggleLocale}
+            >
+              {locale === "zh-CN" ? "中文" : "EN"}
+            </button>
+          </>
+        )}
       </div>
     </footer>
   );

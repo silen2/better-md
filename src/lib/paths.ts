@@ -41,6 +41,13 @@ export function relativePath(root: string | undefined, target: string): string {
   return target;
 }
 
+export function isPathInsideWorkspace(root: string | undefined, target: string): boolean {
+  if (!root) return false;
+  const normRoot = root.replace(/[\\/]+$/, "").replaceAll("\\", "/").toLowerCase();
+  const normTarget = target.replaceAll("\\", "/").toLowerCase();
+  return normTarget.startsWith(`${normRoot}/`);
+}
+
 export function breadcrumbSegments(root: string | undefined, target: string): string[] {
   return relativePath(root, target).split(/[\\/]+/).filter(Boolean);
 }

@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -10,6 +12,7 @@ import {
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { EditorView } from "@codemirror/view";
 import type { AgGridReact } from "ag-grid-react";
+import { FolderInput } from "lucide-react";
 import type {
   CsvGridRow,
   CsvTable,
@@ -18,6 +21,8 @@ import type {
   FileKind,
   FileNode,
   JsonTransform,
+  JsonViewMode,
+  OpenTab,
   SaveState,
   SearchFocus,
   SearchMatch,
@@ -28,6 +33,7 @@ import {
   baseName,
   expandedPathsForFile,
   findNodeByPath,
+  isPathInsideWorkspace,
   joinEntryPath,
   parentDir,
   resolveWorkspaceLink,
@@ -49,6 +55,7 @@ import {
   isDesktopRuntime,
   readTextFile,
   renameWorkspaceEntry,
+  resolveDropTarget,
   scanWorkspace,
   searchWorkspace,
   setDesktopWindowTitle,
@@ -56,17 +63,16 @@ import {
 } from "./lib/desktop";
 import { usePreferences } from "./hooks/usePreferences";
 import { useUpdater } from "./hooks/useUpdater";
-import { TitleBar } from "./components/chrome/TitleBar";
 import { MainMenu } from "./components/chrome/MainMenu";
 import { StatusBar } from "./components/chrome/StatusBar";
 import { WelcomeView } from "./components/welcome/WelcomeView";
 import { Sidebar } from "./components/workspace/Sidebar";
+import { TabBar } from "./components/workspace/TabBar";
 import { ContextMenu, type ContextMenuState } from "./components/workspace/ContextMenu";
 import { EditorHeader } from "./components/workspace/EditorHeader";
 import { EmptyEditorState } from "./components/editors/EmptyEditorState";
 import { MarkdownEditor } from "./components/editors/MarkdownEditor";
-import { JsonEditor } from "./components/editors/JsonEditor";
-import { CsvEditor } from "./components/editors/CsvEditor";
+import { JsonTreeView } from "./components/editors/JsonTreeView";
 import { PlainTextEditor } from "./components/editors/PlainTextEditor";
 import { SettingsModal } from "./components/overlays/SettingsModal";
 import { SearchModal } from "./components/overlays/SearchModal";
@@ -74,8 +80,15 @@ import { EntryModal } from "./components/overlays/EntryModal";
 import { ConfirmDialog } from "./components/overlays/ConfirmDialog";
 import { ErrorDialog } from "./components/overlays/ErrorDialog";
 
+const LazyJsonEditor = lazy(() =>
+  import("./components/editors/JsonEditor").then((mod) => ({ default: mod.JsonEditor })),
+);
+const LazyCsvEditor = lazy(() =>
+  import("./components/editors/CsvEditor").then((mod) => ({ default: mod.CsvEditor })),
+);
+
 type PendingAction =
-  | { type: "open-file"; node: FileNode; recordHistory: boolean; historyIndex?: number }
+  | { type: "close-tab"; path: string }
   | { type: "switch-workspace"; folder: string; fileToOpen?: string }
   | { type: "return-welcome" }
   | { type: "close-window" };
@@ -112,17 +125,16 @@ export function App() {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [draggingSidebar, setDraggingSidebar] = useState(false);
+  const [dragHovering, setDragHovering] = useState(false);
 
-  const [current, setCurrent] = useState<FileNode>();
-  const [content, setContent] = useState("");
-  const [savedContent, setSavedContent] = useState("");
+  // Multi-Tab Document State
+  const [tabs, setTabs] = useState<OpenTab[]>([]);
+  const [activeTabPath, setActiveTabPath] = useState<string>();
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [fileHistory, setFileHistory] = useState<FileNode[]>([]);
   const [fileHistoryIndex, setFileHistoryIndex] = useState(-1);
 
-  const [viewMode, setViewMode] = useState<ViewMode>(prefs.textTypes.markdownView);
-  const [csvViewMode, setCsvViewMode] = useState<CsvViewMode>("table");
-  const [csvHasHeader, setCsvHasHeader] = useState(true);
+  const [outlineOpen, setOutlineOpen] = useState(false);
   const [toolFeedback, setToolFeedback] = useState<string>();
   const [csvSearchCell, setCsvSearchCell] = useState<{ rowId: string; key: string }>();
 
@@ -142,13 +154,30 @@ export function App() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const jsonEditorRef = useRef<ReactCodeMirrorRef>(null);
   const csvGridRef = useRef<AgGridReact<CsvGridRow>>(null);
-  const dirtyRef = useRef(false);
+  const tabsRef = useRef<OpenTab[]>(tabs);
+  tabsRef.current = tabs;
+  const rootRef = useRef<string | undefined>(root);
+  rootRef.current = root;
+
+  const activeTab = useMemo(
+    () => tabs.find((tab) => tab.node.path === activeTabPath),
+    [activeTabPath, tabs],
+  );
+  const current = activeTab?.node;
+  const content = activeTab?.content ?? "";
+  const isDirty = Boolean(activeTab && activeTab.content !== activeTab.savedContent);
+  const dirtyTabs = useMemo(
+    () => tabs.filter((tab) => tab.content !== tab.savedContent),
+    [tabs],
+  );
+  const hasAnyDirty = dirtyTabs.length > 0;
+  const hasAnyDirtyRef = useRef(false);
+  hasAnyDirtyRef.current = hasAnyDirty;
+
   const allowNativeClose = useRef(false);
   const didCheckStartup = useRef(false);
   const feedbackTimerRef = useRef<number>();
-
-  const isDirty = Boolean(current?.path && content !== savedContent);
-  dirtyRef.current = isDirty;
+  const savingPathsRef = useRef<Set<string>>(new Set());
 
   const updater = useUpdater(t, setErrorMessage);
 
@@ -158,14 +187,36 @@ export function App() {
     feedbackTimerRef.current = window.setTimeout(() => setToolFeedback(undefined), 2600);
   }, []);
 
-  // Seed demo recent folder when running in ?demo=1 preview mode
+  const updateTabByPath = useCallback(
+    (path: string, updaterFn: (tab: OpenTab) => OpenTab) => {
+      setTabs((prev) =>
+        prev.map((tab) => (tab.node.path === path ? updaterFn(tab) : tab)),
+      );
+    },
+    [],
+  );
+
+  const updateActiveTab = useCallback(
+    (updaterFn: (tab: OpenTab) => OpenTab) => {
+      if (!activeTabPath) return;
+      updateTabByPath(activeTabPath, updaterFn);
+    },
+    [activeTabPath, updateTabByPath],
+  );
+
+  const setActiveContent = useCallback(
+    (nextContent: string) => {
+      updateActiveTab((tab) => ({ ...tab, content: nextContent }));
+    },
+    [updateActiveTab],
+  );
+
   useEffect(() => {
     if (demoEnabled && prefs.recentFolders.length === 0) {
       prefs.recordRecentFolder(DEMO_WORKSPACE_ROOT);
     }
   }, [demoEnabled, prefs]);
 
-  // Scan workspace whenever root or enabled kinds change
   const rescan = useCallback(
     async (folder = root, selectedKinds = kinds) => {
       if (!folder) {
@@ -186,7 +237,6 @@ export function App() {
     void rescan();
   }, [rescan]);
 
-  // Sync window title
   useEffect(() => {
     const parts: string[] = [];
     if (current?.name) parts.push(isDirty ? `• ${current.name}` : current.name);
@@ -195,7 +245,6 @@ export function App() {
     void setDesktopWindowTitle(parts.join(" — "));
   }, [current?.name, isDirty, root]);
 
-  // Track Tauri window maximize state
   useEffect(() => {
     if (!isDesktopRuntime()) return;
     const win = currentDesktopWindow();
@@ -208,13 +257,12 @@ export function App() {
     return () => unlisten?.();
   }, []);
 
-  // Intercept native window close if dirty
   useEffect(() => {
     if (!isDesktopRuntime()) return;
     let unlisten: (() => void) | undefined;
     void currentDesktopWindow()
       .onCloseRequested((event) => {
-        if (allowNativeClose.current || !dirtyRef.current) return;
+        if (allowNativeClose.current || !hasAnyDirtyRef.current) return;
         event.preventDefault();
         setPendingAction({ type: "close-window" });
       })
@@ -224,12 +272,15 @@ export function App() {
     return () => unlisten?.();
   }, []);
 
-  // Close MainMenu on outside click or Escape
   useEffect(() => {
     if (!menuOpen) return;
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target as Element;
-      if (!target.closest(".menu-popover, .titlebar-brand")) {
+      if (
+        !target.closest(
+          ".menu-popover, .welcome-brand-trigger, .sidebar-workspace-btn, .canvas-topbar-left",
+        )
+      ) {
         setMenuOpen(false);
       }
     };
@@ -244,25 +295,49 @@ export function App() {
     };
   }, [menuOpen]);
 
-  // Load a document directly (caller handles dirty guard)
-  const loadDocument = useCallback(
-    async (node: FileNode, recordHistory = true) => {
+  // Open or activate a document tab (never discards unsaved edits in other tabs!)
+  const openFileInTab = useCallback(
+    async (node: FileNode, recordHistory = true, nextHistoryIndex?: number) => {
+      if (nextHistoryIndex !== undefined) {
+        setFileHistoryIndex(nextHistoryIndex);
+      }
+
+      const existing = tabsRef.current.find((tab) => tab.node.path === node.path);
+      if (existing) {
+        setActiveTabPath(existing.node.path);
+        setToolFeedback(undefined);
+        setCsvSearchCell(undefined);
+        if (recordHistory) {
+          setFileHistory((prev) => {
+            const base = prev.slice(0, fileHistoryIndex + 1);
+            if (base.at(-1)?.path === node.path) return prev;
+            const next = [...base, node].slice(-100);
+            setFileHistoryIndex(next.length - 1);
+            return next;
+          });
+        }
+        return;
+      }
+
       try {
         const raw = await readTextFile(node.path);
         const normalized = node.extension === "json" ? prettyJsonOrRaw(raw) : raw;
-        setCurrent(node);
-        setContent(normalized);
-        setSavedContent(normalized);
+        const newTab: OpenTab = {
+          node,
+          content: normalized,
+          savedContent: normalized,
+          viewMode: prefs.textTypes.markdownView,
+          jsonViewMode: "code",
+          csvViewMode: "table",
+          csvHasHeader: true,
+        };
+        setTabs((prev) =>
+          prev.some((tab) => tab.node.path === node.path) ? prev : [...prev, newTab],
+        );
+        setActiveTabPath(node.path);
         setSaveState("idle");
         setToolFeedback(undefined);
         setCsvSearchCell(undefined);
-
-        if (node.extension === "md") {
-          setViewMode(prefs.textTypes.markdownView);
-        } else if (node.extension === "csv") {
-          setCsvViewMode("table");
-          setCsvHasHeader(true);
-        }
 
         if (recordHistory) {
           setFileHistory((prev) => {
@@ -280,14 +355,41 @@ export function App() {
     [fileHistoryIndex, prefs.textTypes.markdownView, t],
   );
 
-  // Switch workspace in-place (caller handles dirty guard)
+  const removeTabNow = useCallback((path: string) => {
+    setTabs((prev) => {
+      const idx = prev.findIndex((tab) => tab.node.path === path);
+      if (idx < 0) return prev;
+      const next = prev.filter((tab) => tab.node.path !== path);
+      setActiveTabPath((curr) => {
+        if (curr !== path) return curr;
+        const fallback = next[Math.min(idx, next.length - 1)];
+        return fallback?.node.path;
+      });
+      return next;
+    });
+    setCsvSearchCell(undefined);
+    setToolFeedback(undefined);
+  }, []);
+
+  const requestCloseTab = useCallback(
+    (path: string) => {
+      const target = tabsRef.current.find((tab) => tab.node.path === path);
+      if (!target) return;
+      if (target.content !== target.savedContent) {
+        setPendingAction({ type: "close-tab", path });
+        return;
+      }
+      removeTabNow(path);
+    },
+    [removeTabNow],
+  );
+
   const enterWorkspace = useCallback(
     (folder: string, fileToOpen?: string) => {
       prefs.recordRecentFolder(folder);
       setRoot(folder);
-      setCurrent(undefined);
-      setContent("");
-      setSavedContent("");
+      setTabs([]);
+      setActiveTabPath(undefined);
       setSaveState("idle");
       setFileHistory([]);
       setFileHistoryIndex(-1);
@@ -300,7 +402,6 @@ export function App() {
     [prefs],
   );
 
-  // Handle OS file association on first launch
   useEffect(() => {
     if (root || didCheckStartup.current || !isDesktopRuntime()) return;
     didCheckStartup.current = true;
@@ -311,7 +412,6 @@ export function App() {
     });
   }, [enterWorkspace, root]);
 
-  // Open pending startup file once workspace root is ready
   useEffect(() => {
     if (!root || !startupFilePath) return;
     const ext = supportedFileKind(startupFilePath);
@@ -319,7 +419,7 @@ export function App() {
     setStartupFilePath(undefined);
     if (!ext) return;
     setExpanded((prev) => new Set([...prev, ...expandedPathsForFile(targetPath)]));
-    void loadDocument(
+    void openFileInTab(
       {
         name: baseName(targetPath),
         path: targetPath,
@@ -328,38 +428,70 @@ export function App() {
       },
       true,
     );
-  }, [loadDocument, root, startupFilePath]);
-
-  // Guarded transitions
-  const requestOpenFile = useCallback(
-    (node: FileNode, recordHistory = true, nextHistoryIndex?: number) => {
-      if (isDirty && node.path !== current?.path) {
-        setPendingAction({
-          type: "open-file",
-          node,
-          recordHistory,
-          historyIndex: nextHistoryIndex,
-        });
-        return;
-      }
-      if (nextHistoryIndex !== undefined) {
-        setFileHistoryIndex(nextHistoryIndex);
-      }
-      void loadDocument(node, recordHistory);
-    },
-    [current?.path, isDirty, loadDocument],
-  );
+  }, [openFileInTab, root, startupFilePath]);
 
   const requestSwitchWorkspace = useCallback(
     (folder: string, fileToOpen?: string) => {
-      if (isDirty) {
+      if (hasAnyDirtyRef.current) {
         setPendingAction({ type: "switch-workspace", folder, fileToOpen });
         return;
       }
       enterWorkspace(folder, fileToOpen);
     },
-    [enterWorkspace, isDirty],
+    [enterWorkspace],
   );
+
+  // Native OS Drag-and-Drop (folders or supported files)
+  useEffect(() => {
+    if (!isDesktopRuntime()) return;
+    let unlisten: (() => void) | undefined;
+
+    void currentDesktopWindow()
+      .onDragDropEvent((event) => {
+        const payload = event.payload;
+        if (payload.type === "enter" || payload.type === "over") {
+          setDragHovering(true);
+          return;
+        }
+        if (payload.type === "leave") {
+          setDragHovering(false);
+          return;
+        }
+        if (payload.type === "drop") {
+          setDragHovering(false);
+          const firstPath = payload.paths[0];
+          if (!firstPath) return;
+          void resolveDropTarget(firstPath)
+            .then((target) => {
+              const currentRoot = rootRef.current;
+              if (target.file && currentRoot && isPathInsideWorkspace(currentRoot, target.file)) {
+                const ext = supportedFileKind(target.file);
+                if (ext) {
+                  setExpanded(
+                    (prev) => new Set([...prev, ...expandedPathsForFile(target.file!)]),
+                  );
+                  void openFileInTab({
+                    name: baseName(target.file),
+                    path: target.file,
+                    is_dir: false,
+                    extension: ext,
+                  });
+                  return;
+                }
+              }
+              requestSwitchWorkspace(target.workspace, target.file ?? undefined);
+            })
+            .catch((reason) => {
+              setErrorMessage(t("拖放打开失败：{reason}", { reason: String(reason) }));
+            });
+        }
+      })
+      .then((stop) => {
+        unlisten = stop;
+      });
+
+    return () => unlisten?.();
+  }, [openFileInTab, requestSwitchWorkspace, t]);
 
   const openWorkspaceInNewWindow = useCallback(
     (folder: string, fileToOpen?: string) => {
@@ -422,83 +554,146 @@ export function App() {
   }, []);
 
   const requestCloseWindow = useCallback(() => {
-    if (isDirty) {
+    if (hasAnyDirtyRef.current) {
       setPendingAction({ type: "close-window" });
       return;
     }
     finishCloseWindow();
-  }, [finishCloseWindow, isDirty]);
+  }, [finishCloseWindow]);
 
   const requestReturnWelcome = useCallback(() => {
-    if (isDirty) {
+    if (hasAnyDirtyRef.current) {
       setPendingAction({ type: "return-welcome" });
       return;
     }
     setRoot(undefined);
     setTree([]);
-    setCurrent(undefined);
-    setContent("");
-    setSavedContent("");
+    setTabs([]);
+    setActiveTabPath(undefined);
     setFileHistory([]);
     setFileHistoryIndex(-1);
     setSearchScope(null);
-  }, [isDirty]);
+  }, []);
+
+  const saveTabByPath = useCallback(
+    async (path: string, silent = false): Promise<boolean> => {
+      const currentRoot = rootRef.current;
+      const target = tabsRef.current.find((tab) => tab.node.path === path);
+      if (!currentRoot || !target) return true;
+      if (target.content === target.savedContent) return true;
+      if (savingPathsRef.current.has(path)) return false;
+
+      const snapshot = target.content;
+      savingPathsRef.current.add(path);
+      setSaveState("saving");
+      try {
+        await writeWorkspaceTextFile(currentRoot, path, snapshot);
+        updateTabByPath(path, (tab) => ({ ...tab, savedContent: snapshot }));
+        setSaveState("saved");
+        window.setTimeout(() => setSaveState("idle"), 1500);
+        return true;
+      } catch (reason) {
+        setSaveState("idle");
+        if (!silent) {
+          setErrorMessage(t("保存失败：{reason}", { reason: String(reason) }));
+        }
+        return false;
+      } finally {
+        savingPathsRef.current.delete(path);
+      }
+    },
+    [t, updateTabByPath],
+  );
 
   const saveCurrent = useCallback(async (): Promise<boolean> => {
-    if (!current || !root || !isDirty) return !isDirty;
-    if (saveState === "saving") return false;
-    setSaveState("saving");
-    try {
-      await writeWorkspaceTextFile(root, current.path, content);
-      setSavedContent(content);
-      setSaveState("saved");
-      window.setTimeout(() => setSaveState("idle"), 1600);
-      return true;
-    } catch (reason) {
-      setSaveState("idle");
-      setErrorMessage(t("保存失败：{reason}", { reason: String(reason) }));
-      return false;
+    if (!activeTabPath) return true;
+    return saveTabByPath(activeTabPath);
+  }, [activeTabPath, saveTabByPath]);
+
+  const saveAllDirtyTabs = useCallback(async (): Promise<boolean> => {
+    const dirty = tabsRef.current.filter((tab) => tab.content !== tab.savedContent);
+    for (const tab of dirty) {
+      const ok = await saveTabByPath(tab.node.path);
+      if (!ok) return false;
     }
-  }, [content, current, isDirty, root, saveState, t]);
+    return true;
+  }, [saveTabByPath]);
+
+  // Optional debounced Auto-Save for active dirty tab
+  useEffect(() => {
+    if (!prefs.textTypes.autoSave || !root || !activeTab) return;
+    if (activeTab.content === activeTab.savedContent) return;
+    const targetPath = activeTab.node.path;
+    const timer = window.setTimeout(() => {
+      void saveTabByPath(targetPath, true);
+    }, prefs.textTypes.autoSaveDelayMs);
+    return () => window.clearTimeout(timer);
+  }, [
+    activeTab?.content,
+    activeTab?.node.path,
+    activeTab?.savedContent,
+    prefs.textTypes.autoSave,
+    prefs.textTypes.autoSaveDelayMs,
+    root,
+    saveTabByPath,
+  ]);
 
   const executePendingAction = useCallback(() => {
     const action = pendingAction;
     setPendingAction(undefined);
     if (!action) return;
-    if (action.type === "open-file") {
-      if (action.historyIndex !== undefined) setFileHistoryIndex(action.historyIndex);
-      void loadDocument(action.node, action.recordHistory);
+    if (action.type === "close-tab") {
+      removeTabNow(action.path);
     } else if (action.type === "switch-workspace") {
       enterWorkspace(action.folder, action.fileToOpen);
     } else if (action.type === "return-welcome") {
       setRoot(undefined);
       setTree([]);
-      setCurrent(undefined);
-      setContent("");
-      setSavedContent("");
+      setTabs([]);
+      setActiveTabPath(undefined);
       setFileHistory([]);
       setFileHistoryIndex(-1);
       setSearchScope(null);
     } else if (action.type === "close-window") {
       finishCloseWindow();
     }
-  }, [enterWorkspace, finishCloseWindow, loadDocument, pendingAction]);
+  }, [enterWorkspace, finishCloseWindow, pendingAction, removeTabNow]);
 
   const saveAndExecutePending = useCallback(async () => {
-    if (await saveCurrent()) {
+    if (!pendingAction) return;
+    const ok =
+      pendingAction.type === "close-tab"
+        ? await saveTabByPath(pendingAction.path)
+        : await saveAllDirtyTabs();
+    if (ok) {
       executePendingAction();
     }
-  }, [executePendingAction, saveCurrent]);
+  }, [executePendingAction, pendingAction, saveAllDirtyTabs, saveTabByPath]);
 
-  // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (settingsOpen) return;
       const key = normaliseShortcut(event);
 
-      if (current && key === "Ctrl+S") {
+      if (activeTabPath && key === "Ctrl+S") {
         event.preventDefault();
         void saveCurrent();
+        return;
+      }
+
+      if (activeTabPath && key === "Ctrl+W") {
+        event.preventDefault();
+        requestCloseTab(activeTabPath);
+        return;
+      }
+
+      if (tabsRef.current.length > 1 && (key === "Ctrl+Tab" || key === "Ctrl+Shift+Tab")) {
+        event.preventDefault();
+        const list = tabsRef.current;
+        const currIdx = list.findIndex((tab) => tab.node.path === activeTabPath);
+        const step = key === "Ctrl+Shift+Tab" ? -1 : 1;
+        const nextTab = list[(currIdx + step + list.length) % list.length];
+        if (nextTab) setActiveTabPath(nextTab.node.path);
         return;
       }
 
@@ -533,9 +728,22 @@ export function App() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [current, prefs.shortcuts.find, prefs.shortcuts.projectFind, root, saveCurrent, settingsOpen]);
+  }, [
+    activeTabPath,
+    current,
+    prefs.shortcuts.find,
+    prefs.shortcuts.projectFind,
+    requestCloseTab,
+    root,
+    saveCurrent,
+    settingsOpen,
+  ]);
 
-  // CSV derived state
+  const viewMode: ViewMode = activeTab?.viewMode ?? prefs.textTypes.markdownView;
+  const jsonViewMode: JsonViewMode = activeTab?.jsonViewMode ?? "code";
+  const csvViewMode: CsvViewMode = activeTab?.csvViewMode ?? "table";
+  const csvHasHeader = activeTab?.csvHasHeader ?? true;
+
   const isCsv = current?.extension === "csv";
   const csvTable = useMemo<CsvTable | undefined>(
     () => (isCsv ? parseCsvTable(content, csvHasHeader, prefs.locale) : undefined),
@@ -544,9 +752,9 @@ export function App() {
 
   const writeCsv = useCallback(
     (table: CsvTable, rows = table.rows, header = csvHasHeader) => {
-      setContent(serializeCsv(table, rows, header));
+      setActiveContent(serializeCsv(table, rows, header));
     },
-    [csvHasHeader],
+    [csvHasHeader, setActiveContent],
   );
 
   const handleAddCsvRow = () => {
@@ -584,7 +792,6 @@ export function App() {
     );
   };
 
-  // JSON toolbar actions
   const handleJsonAction = (action: JsonTransform) => {
     try {
       const next = transformJson(content, action);
@@ -592,7 +799,7 @@ export function App() {
         showToolFeedback(t("JSON 格式有效"));
         return;
       }
-      setContent(next);
+      setActiveContent(next);
       const msgKey =
         action === "format"
           ? "已格式化"
@@ -607,7 +814,6 @@ export function App() {
     }
   };
 
-  // Workspace entry CRUD
   const handleSubmitEntry = async (name: string, kind: EntryKind) => {
     if (!root || !entryModal) return;
     try {
@@ -616,9 +822,11 @@ export function App() {
         await createWorkspaceEntry(root, targetPath, kind === "folder");
         setEntryModal(undefined);
         await rescan();
-        setExpanded((prev) => new Set([...prev, ...expandedPathsForFile(targetPath), entryModal.parentPath]));
-        if (kind !== "folder" && !isDirty) {
-          void loadDocument({
+        setExpanded(
+          (prev) => new Set([...prev, ...expandedPathsForFile(targetPath), entryModal.parentPath]),
+        );
+        if (kind !== "folder") {
+          void openFileInTab({
             name: baseName(targetPath),
             path: targetPath,
             is_dir: false,
@@ -626,24 +834,28 @@ export function App() {
           });
         }
       } else {
-        if (entryModal.node.path === current?.path && isDirty) {
+        const openTab = tabsRef.current.find((tab) => tab.node.path === entryModal.node.path);
+        if (openTab && openTab.content !== openTab.savedContent) {
           setErrorMessage(t("请先保存或放弃当前文件的更改，再重命名。"));
           return;
         }
         const nextPath = await renameWorkspaceEntry(root, entryModal.node.path, name);
         const nextExt = entryModal.node.is_dir ? undefined : supportedFileKind(nextPath);
-        if (entryModal.node.path === current?.path) {
-          setCurrent({
-            ...entryModal.node,
-            path: nextPath,
-            name: baseName(nextPath),
-            extension: nextExt,
-          });
+        const nextName = baseName(nextPath);
+        setTabs((prev) =>
+          prev.map((tab) =>
+            tab.node.path === entryModal.node.path
+              ? { ...tab, node: { ...tab.node, path: nextPath, name: nextName, extension: nextExt } }
+              : tab,
+          ),
+        );
+        if (activeTabPath === entryModal.node.path) {
+          setActiveTabPath(nextPath);
         }
         setFileHistory((items) =>
           items.map((item) =>
             item.path === entryModal.node.path
-              ? { ...item, path: nextPath, name: baseName(nextPath), extension: nextExt }
+              ? { ...item, path: nextPath, name: nextName, extension: nextExt }
               : item,
           ),
         );
@@ -657,17 +869,14 @@ export function App() {
 
   const handleConfirmDelete = async () => {
     if (!root || !deleteTarget) return;
-    if (deleteTarget.path === current?.path && isDirty) {
+    const openTab = tabsRef.current.find((tab) => tab.node.path === deleteTarget.path);
+    if (openTab && openTab.content !== openTab.savedContent) {
       setErrorMessage(t("请先保存或放弃当前文件的更改，再删除。"));
       return;
     }
     try {
       await deleteWorkspaceEntry(root, deleteTarget.path);
-      if (deleteTarget.path === current?.path) {
-        setCurrent(undefined);
-        setContent("");
-        setSavedContent("");
-      }
+      if (openTab) removeTabNow(deleteTarget.path);
       setFileHistory((items) => items.filter((item) => item.path !== deleteTarget.path));
       setDeleteTarget(undefined);
       await rescan();
@@ -676,7 +885,6 @@ export function App() {
     }
   };
 
-  // Search execution (debounced + immediate)
   const runSearch = useCallback(async () => {
     if (!searchScope || !searchQuery.trim()) {
       setSearchMatches([]);
@@ -712,11 +920,10 @@ export function App() {
     setSearchScope(null);
     if (target.path !== current?.path) {
       setExpanded((prev) => new Set([...prev, ...expandedPathsForFile(target.path)]));
-      requestOpenFile(target);
+      void openFileInTab(target);
     }
   };
 
-  // Focus editor selection / CSV cell after jumping from Search
   useEffect(() => {
     if (!pendingSearchFocus || current?.path !== pendingSearchFocus.path) return;
     const { start, end } = lineRange(content, pendingSearchFocus.line);
@@ -753,7 +960,10 @@ export function App() {
     } else {
       setCsvSearchCell(undefined);
       if (current?.extension === "md" && viewMode === "preview") {
-        setViewMode("split");
+        updateActiveTab((tab) => ({ ...tab, viewMode: "split" }));
+      }
+      if (current?.extension === "json" && jsonViewMode === "tree") {
+        updateActiveTab((tab) => ({ ...tab, jsonViewMode: "code" }));
       }
       requestAnimationFrame(() => {
         if (current?.extension === "json") {
@@ -778,13 +988,14 @@ export function App() {
     csvViewMode,
     current?.extension,
     current?.path,
+    jsonViewMode,
     pendingSearchFocus,
     showToolFeedback,
     t,
+    updateActiveTab,
     viewMode,
   ]);
 
-  // Sidebar resize drag handler
   const handleStartSidebarResize = (event: ReactMouseEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDraggingSidebar(true);
@@ -803,19 +1014,28 @@ export function App() {
     window.addEventListener("mouseup", onUp);
   };
 
-  // Markdown workspace link navigation
   const handleOpenMarkdownLink = (href: string) => {
     if (!current) return;
     const targetPath = resolveWorkspaceLink(current.path, href);
     const ext = supportedFileKind(targetPath);
     if (!ext) return;
     setExpanded((prev) => new Set([...prev, ...expandedPathsForFile(targetPath)]));
-    requestOpenFile({
+    void openFileInTab({
       name: baseName(targetPath),
       path: targetPath,
       is_dir: false,
       extension: ext,
     });
+  };
+
+  const openSearchModal = () => {
+    setSearchScope(current ? "file" : "project");
+    setSearchQuery("");
+    setSearchMatches([]);
+  };
+
+  const toggleLocale = () => {
+    prefs.setLocale(prefs.locale === "zh-CN" ? "en-US" : "zh-CN");
   };
 
   const shellStyle = {
@@ -824,33 +1044,263 @@ export function App() {
     "--editor-line-height": String(prefs.appearance.lineHeight),
   } as CSSProperties;
 
+  const pendingIsMultiDirty =
+    pendingAction?.type !== "close-tab" && dirtyTabs.length > 1;
+
   return (
     <div className="app-shell" data-theme={prefs.resolvedTheme} style={shellStyle}>
-      <TitleBar
-        workspaceName={root ? baseName(root) : undefined}
-        activeFileName={current?.name}
-        isDirty={isDirty}
-        isWelcome={!root}
-        maximized={maximized}
-        menuOpen={menuOpen}
-        sidebarVisible={sidebarVisible}
-        themePreference={prefs.appearance.theme}
-        findShortcut={prefs.shortcuts.find}
-        onToggleMenu={() => setMenuOpen((open) => !open)}
-        onToggleSidebar={() => setSidebarVisible((v) => !v)}
-        onOpenSearch={() => {
-          setSearchScope(current ? "file" : "project");
-          setSearchQuery("");
-          setSearchMatches([]);
-        }}
-        onCycleTheme={prefs.cycleTheme}
-        onOpenSettings={() => {
-          setMenuOpen(false);
-          setSettingsOpen(true);
-        }}
-        onCloseWindow={requestCloseWindow}
-        t={t}
-      />
+      {!root ? (
+        <WelcomeView
+          recentFolders={prefs.recentFolders}
+          themePreference={prefs.appearance.theme}
+          menuOpen={menuOpen}
+          maximized={maximized}
+          onToggleMenu={() => setMenuOpen((open) => !open)}
+          onChooseFolder={() => void chooseFolder(false)}
+          onOpenRecent={(folder) => requestSwitchWorkspace(folder)}
+          onOpenRecentNewWindow={(folder) => openWorkspaceInNewWindow(folder)}
+          onRemoveRecent={prefs.removeRecentFolder}
+          onClearRecent={prefs.clearRecentFolders}
+          onSelectTheme={prefs.setTheme}
+          onOpenSettings={() => {
+            setMenuOpen(false);
+            setSettingsOpen(true);
+          }}
+          onCloseWindow={requestCloseWindow}
+          t={t}
+        />
+      ) : (
+        <div className="workspace-shell">
+          {sidebarVisible && (
+            <>
+              <Sidebar
+                workspaceName={baseName(root)}
+                width={prefs.sidebarWidth}
+                nodes={tree}
+                expanded={expanded}
+                activePath={current?.path}
+                contextNodePath={contextMenu?.node.path}
+                kinds={kinds}
+                canGoBack={fileHistoryIndex > 0}
+                canGoForward={fileHistoryIndex < fileHistory.length - 1}
+                menuOpen={menuOpen}
+                findShortcut={prefs.shortcuts.find}
+                themePreference={prefs.appearance.theme}
+                locale={prefs.locale}
+                onToggleMenu={() => setMenuOpen((open) => !open)}
+                onCollapseSidebar={() => setSidebarVisible(false)}
+                onOpenSearch={openSearchModal}
+                onHistory={(direction) => {
+                  const nextIdx = fileHistoryIndex + direction;
+                  const target = fileHistory[nextIdx];
+                  if (target) void openFileInTab(target, false, nextIdx);
+                }}
+                onToggleKind={(kind) =>
+                  setKinds((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(kind)) next.delete(kind);
+                    else next.add(kind);
+                    return next;
+                  })
+                }
+                onLocateActive={() => {
+                  if (current) {
+                    setExpanded(
+                      (prev) => new Set([...prev, ...expandedPathsForFile(current.path)]),
+                    );
+                  }
+                }}
+                onNewEntry={() => setEntryModal({ mode: "create", parentPath: root })}
+                onToggleDir={(path) =>
+                  setExpanded((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(path)) next.delete(path);
+                    else next.add(path);
+                    return next;
+                  })
+                }
+                onOpenFile={(node) => void openFileInTab(node)}
+                onOpenContextMenu={(node, x, y) => setContextMenu({ node, x, y })}
+                onSelectTheme={prefs.setTheme}
+                onToggleLocale={toggleLocale}
+                onOpenSettings={() => {
+                  setMenuOpen(false);
+                  setSettingsOpen(true);
+                }}
+                t={t}
+              />
+              <div
+                className={`resize-handle ${draggingSidebar ? "is-dragging" : ""}`}
+                role="separator"
+                aria-orientation="vertical"
+                onMouseDown={handleStartSidebarResize}
+                onDoubleClick={() => prefs.setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)}
+              />
+            </>
+          )}
+
+          <div className={`canvas-frame ${!sidebarVisible ? "is-full" : ""}`}>
+            <main className="canvas-sheet">
+              <EditorHeader
+                workspaceRoot={root}
+                currentPath={current?.path}
+                fileKind={current?.extension}
+                sidebarVisible={sidebarVisible}
+                menuOpen={menuOpen}
+                maximized={maximized}
+                viewMode={viewMode}
+                outlineOpen={outlineOpen}
+                jsonViewMode={jsonViewMode}
+                csvViewMode={csvViewMode}
+                toolFeedback={toolFeedback}
+                isDirty={isDirty}
+                saveState={saveState}
+                onExpandSidebar={() => setSidebarVisible(true)}
+                onToggleMenu={() => setMenuOpen((open) => !open)}
+                onOpenSearch={openSearchModal}
+                onOpenSettings={() => {
+                  setMenuOpen(false);
+                  setSettingsOpen(true);
+                }}
+                onSave={() => void saveCurrent()}
+                onMarkdownMode={(mode) =>
+                  updateActiveTab((tab) => ({ ...tab, viewMode: mode }))
+                }
+                onToggleOutline={() => setOutlineOpen((open) => !open)}
+                onJsonViewMode={(mode) =>
+                  updateActiveTab((tab) => ({ ...tab, jsonViewMode: mode }))
+                }
+                onCsvViewMode={(mode) =>
+                  updateActiveTab((tab) => ({ ...tab, csvViewMode: mode }))
+                }
+                onCloseWindow={requestCloseWindow}
+                t={t}
+              />
+
+              <TabBar
+                tabs={tabs}
+                activePath={activeTabPath}
+                onSelectTab={(path) => {
+                  setActiveTabPath(path);
+                  setToolFeedback(undefined);
+                  setCsvSearchCell(undefined);
+                }}
+                onCloseTab={requestCloseTab}
+                t={t}
+              />
+
+              {!current ? (
+                <EmptyEditorState
+                  onNewEntry={() => setEntryModal({ mode: "create", parentPath: root })}
+                  onOpenSearch={() => {
+                    setSearchScope("project");
+                    setSearchQuery("");
+                    setSearchMatches([]);
+                  }}
+                  t={t}
+                />
+              ) : current.extension === "md" ? (
+                <MarkdownEditor
+                  value={content}
+                  viewMode={viewMode}
+                  outlineOpen={outlineOpen}
+                  syncScroll={prefs.textTypes.markdownSyncScroll}
+                  onCloseOutline={() => setOutlineOpen(false)}
+                  onChange={setActiveContent}
+                  onOpenLink={handleOpenMarkdownLink}
+                  textareaRef={textareaRef}
+                  t={t}
+                />
+              ) : current.extension === "json" ? (
+                jsonViewMode === "tree" ? (
+                  <JsonTreeView
+                    value={content}
+                    onSwitchToCode={() =>
+                      updateActiveTab((tab) => ({ ...tab, jsonViewMode: "code" }))
+                    }
+                    onNotify={showToolFeedback}
+                    t={t}
+                  />
+                ) : (
+                  <Suspense fallback={<div className="editor-empty"><p>{t("加载编辑器…")}</p></div>}>
+                    <LazyJsonEditor
+                      value={content}
+                      resolvedTheme={prefs.resolvedTheme}
+                      onChange={(value) => {
+                        setActiveContent(value);
+                        setToolFeedback(undefined);
+                      }}
+                      onAction={handleJsonAction}
+                      editorRef={jsonEditorRef}
+                      t={t}
+                    />
+                  </Suspense>
+                )
+              ) : current.extension === "csv" && csvViewMode === "table" && csvTable ? (
+                <Suspense fallback={<div className="editor-empty"><p>{t("加载编辑器…")}</p></div>}>
+                  <LazyCsvEditor
+                    table={csvTable}
+                    resolvedTheme={prefs.resolvedTheme}
+                    fontFamily={prefs.appearance.fontFamily}
+                    fontSize={prefs.appearance.fontSize}
+                    hasHeader={csvHasHeader}
+                    searchHighlightCell={csvSearchCell}
+                    gridRef={csvGridRef}
+                    onRowsChange={(rows) => {
+                      writeCsv(csvTable, rows);
+                      setToolFeedback(undefined);
+                    }}
+                    onToggleHeader={() =>
+                      updateActiveTab((tab) => ({
+                        ...tab,
+                        csvHasHeader: !tab.csvHasHeader,
+                      }))
+                    }
+                    onFormatCsv={handleFormatCsv}
+                    onAddRow={handleAddCsvRow}
+                    onDeleteRows={handleDeleteCsvRows}
+                    t={t}
+                  />
+                </Suspense>
+              ) : (
+                <PlainTextEditor
+                  value={content}
+                  onChange={setActiveContent}
+                  textareaRef={textareaRef}
+                  t={t}
+                />
+              )}
+
+              <StatusBar
+                fileKind={current?.extension}
+                content={content}
+                csvTable={csvTable}
+                isDirty={isDirty}
+                saveState={saveState}
+                autoSaveEnabled={prefs.textTypes.autoSave}
+                showQuickControls={!sidebarVisible}
+                themePreference={prefs.appearance.theme}
+                locale={prefs.locale}
+                onCycleTheme={prefs.cycleTheme}
+                onToggleLocale={toggleLocale}
+                t={t}
+              />
+            </main>
+          </div>
+        </div>
+      )}
+
+      {dragHovering && (
+        <div className="drop-overlay" role="status" aria-live="polite">
+          <div className="drop-overlay-card">
+            <span className="drop-overlay-icon">
+              <FolderInput size={26} strokeWidth={1.8} />
+            </span>
+            <h2>{t("松开即可打开文件或文件夹")}</h2>
+            <p>{t("支持拖放文件夹或 .md / .json / .csv / .txt 文件")}</p>
+          </div>
+        </div>
+      )}
 
       {menuOpen && (
         <MainMenu
@@ -888,169 +1338,6 @@ export function App() {
         />
       )}
 
-      <div className="app-body">
-        {!root ? (
-          <WelcomeView
-            recentFolders={prefs.recentFolders}
-            themePreference={prefs.appearance.theme}
-            onChooseFolder={() => void chooseFolder(false)}
-            onOpenRecent={(folder) => requestSwitchWorkspace(folder)}
-            onOpenRecentNewWindow={(folder) => openWorkspaceInNewWindow(folder)}
-            onRemoveRecent={prefs.removeRecentFolder}
-            onClearRecent={prefs.clearRecentFolders}
-            onSelectTheme={prefs.setTheme}
-            onOpenSettings={() => setSettingsOpen(true)}
-            t={t}
-          />
-        ) : (
-          <div className="workspace-layout">
-            {sidebarVisible && (
-              <>
-                <Sidebar
-                  workspaceName={baseName(root)}
-                  width={prefs.sidebarWidth}
-                  nodes={tree}
-                  expanded={expanded}
-                  activePath={current?.path}
-                  contextNodePath={contextMenu?.node.path}
-                  kinds={kinds}
-                  canGoBack={fileHistoryIndex > 0}
-                  canGoForward={fileHistoryIndex < fileHistory.length - 1}
-                  onHistory={(direction) => {
-                    const nextIdx = fileHistoryIndex + direction;
-                    const target = fileHistory[nextIdx];
-                    if (target) requestOpenFile(target, false, nextIdx);
-                  }}
-                  onToggleKind={(kind) =>
-                    setKinds((prev) => {
-                      const next = new Set(prev);
-                      if (next.has(kind)) next.delete(kind);
-                      else next.add(kind);
-                      return next;
-                    })
-                  }
-                  onLocateActive={() => {
-                    if (current) {
-                      setExpanded((prev) => new Set([...prev, ...expandedPathsForFile(current.path)]));
-                    }
-                  }}
-                  onNewEntry={() => setEntryModal({ mode: "create", parentPath: root })}
-                  onToggleDir={(path) =>
-                    setExpanded((prev) => {
-                      const next = new Set(prev);
-                      if (next.has(path)) next.delete(path);
-                      else next.add(path);
-                      return next;
-                    })
-                  }
-                  onOpenFile={(node) => requestOpenFile(node)}
-                  onOpenContextMenu={(node, x, y) => setContextMenu({ node, x, y })}
-                  t={t}
-                />
-                <div
-                  className={`resize-handle ${draggingSidebar ? "is-dragging" : ""}`}
-                  role="separator"
-                  aria-orientation="vertical"
-                  onMouseDown={handleStartSidebarResize}
-                  onDoubleClick={() => prefs.setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)}
-                />
-              </>
-            )}
-
-            <main className="editor-column">
-              <EditorHeader
-                workspaceRoot={root}
-                currentPath={current?.path}
-                fileKind={current?.extension}
-                viewMode={viewMode}
-                csvViewMode={csvViewMode}
-                csvHasHeader={csvHasHeader}
-                toolFeedback={toolFeedback}
-                isDirty={isDirty}
-                saveState={saveState}
-                onSave={() => void saveCurrent()}
-                onMarkdownMode={setViewMode}
-                onJsonAction={handleJsonAction}
-                onCsvViewMode={setCsvViewMode}
-                onFormatCsv={handleFormatCsv}
-                onToggleCsvHeader={() => setCsvHasHeader((v) => !v)}
-                onAddCsvRow={handleAddCsvRow}
-                onDeleteCsvRows={handleDeleteCsvRows}
-                t={t}
-              />
-
-              {!current ? (
-                <EmptyEditorState
-                  onNewEntry={() => setEntryModal({ mode: "create", parentPath: root })}
-                  onOpenSearch={() => {
-                    setSearchScope("project");
-                    setSearchQuery("");
-                    setSearchMatches([]);
-                  }}
-                  t={t}
-                />
-              ) : current.extension === "md" ? (
-                <MarkdownEditor
-                  value={content}
-                  viewMode={viewMode}
-                  onChange={setContent}
-                  onOpenLink={handleOpenMarkdownLink}
-                  textareaRef={textareaRef}
-                  t={t}
-                />
-              ) : current.extension === "json" ? (
-                <JsonEditor
-                  value={content}
-                  resolvedTheme={prefs.resolvedTheme}
-                  onChange={(value) => {
-                    setContent(value);
-                    setToolFeedback(undefined);
-                  }}
-                  editorRef={jsonEditorRef}
-                />
-              ) : current.extension === "csv" && csvViewMode === "table" && csvTable ? (
-                <CsvEditor
-                  table={csvTable}
-                  resolvedTheme={prefs.resolvedTheme}
-                  fontFamily={prefs.appearance.fontFamily}
-                  fontSize={prefs.appearance.fontSize}
-                  searchHighlightCell={csvSearchCell}
-                  gridRef={csvGridRef}
-                  onRowsChange={(rows) => {
-                    writeCsv(csvTable, rows);
-                    setToolFeedback(undefined);
-                  }}
-                />
-              ) : (
-                <PlainTextEditor
-                  value={content}
-                  onChange={setContent}
-                  textareaRef={textareaRef}
-                  t={t}
-                />
-              )}
-            </main>
-          </div>
-        )}
-      </div>
-
-      {root && (
-        <StatusBar
-          fileKind={current?.extension}
-          content={content}
-          csvTable={csvTable}
-          isDirty={isDirty}
-          saveState={saveState}
-          themePreference={prefs.appearance.theme}
-          locale={prefs.locale}
-          onCycleTheme={prefs.cycleTheme}
-          onToggleLocale={() =>
-            prefs.setLocale(prefs.locale === "zh-CN" ? "en-US" : "zh-CN")
-          }
-          t={t}
-        />
-      )}
-
       {contextMenu && (
         <ContextMenu
           menu={contextMenu}
@@ -1069,7 +1356,7 @@ export function App() {
         <SettingsModal
           locale={prefs.locale}
           appearance={prefs.appearance}
-          markdownView={prefs.textTypes.markdownView}
+          textTypes={prefs.textTypes}
           shortcuts={prefs.shortcuts}
           recentCount={prefs.recentFolders.length}
           updateStatus={updater.status}
@@ -1080,7 +1367,16 @@ export function App() {
           onChangeFontSize={prefs.setFontSize}
           onChangeLineHeight={prefs.setLineHeight}
           onChangeMarkdownView={(mode) =>
-            prefs.setTextTypes({ markdownView: mode })
+            prefs.setTextTypes((prev) => ({ ...prev, markdownView: mode }))
+          }
+          onToggleMarkdownSyncScroll={(enabled) =>
+            prefs.setTextTypes((prev) => ({ ...prev, markdownSyncScroll: enabled }))
+          }
+          onToggleAutoSave={(enabled) =>
+            prefs.setTextTypes((prev) => ({ ...prev, autoSave: enabled }))
+          }
+          onChangeAutoSaveDelay={(delayMs) =>
+            prefs.setTextTypes((prev) => ({ ...prev, autoSaveDelayMs: delayMs }))
           }
           onChangeShortcut={(key, value) =>
             prefs.setShortcuts((prev) => ({ ...prev, [key]: value }))
@@ -1149,13 +1445,19 @@ export function App() {
       {pendingAction && (
         <ConfirmDialog
           title={t("未保存的更改")}
-          message={t("当前文档有尚未保存的更改，是否先保存？")}
+          message={
+            pendingIsMultiDirty
+              ? t("有 {count} 个标签页包含未保存的更改，是否先全部保存？", {
+                  count: dirtyTabs.length,
+                })
+              : t("当前文档有尚未保存的更改，是否先保存？")
+          }
           confirmLabel={
             saveState === "saving"
               ? t("保存中…")
               : pendingAction.type === "close-window"
-                ? t("保存并关闭")
-                : t("保存并继续")
+                ? t(pendingIsMultiDirty ? "保存全部并关闭" : "保存并关闭")
+                : t(pendingIsMultiDirty ? "保存全部并继续" : "保存并继续")
           }
           secondaryLabel={
             pendingAction.type === "close-window" ? t("不保存并关闭") : t("不保存")

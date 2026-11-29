@@ -12,54 +12,67 @@ describe("App end-to-end workspace flows", () => {
     window.history.pushState({}, "", "/");
   });
 
-  it("handles titlebar controls, markdown view modes, statusbar toggles, and dirty guard", async () => {
+  it("handles multi-tab reading, JSON tree view, outline TOC, theme switching, and dirty guard", async () => {
     render(<App />);
 
-    // Demo README.md opens automatically in split mode
     await waitFor(() => {
       expect(screen.getByLabelText("文件编辑器")).toBeInTheDocument();
     });
 
-    // Switch Markdown mode: split -> preview -> text -> split
+    // Multi-tab: open data/settings.json alongside README.md without losing README.md
+    fireEvent.click(screen.getByRole("button", { name: "data" }));
+    fireEvent.click(screen.getByRole("button", { name: "settings.json" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "settings.json" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+    expect(screen.getByRole("tab", { name: "README.md" })).toBeInTheDocument();
+
+    // Switch JSON to Tree Explorer view and verify parsed keys appear
+    fireEvent.click(screen.getByRole("button", { name: "树形" }));
+    expect(screen.getByRole("tree", { name: "树形" })).toBeInTheDocument();
+    expect(screen.getByText("singleWindowFlow")).toBeInTheDocument();
+
+    // Switch back to README.md tab and test reading mode + outline TOC
+    fireEvent.click(screen.getByRole("tab", { name: "README.md" }));
     fireEvent.click(screen.getByRole("button", { name: "阅读" }));
     expect(screen.queryByLabelText("文件编辑器")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "源码模式" }));
-    expect(screen.getByLabelText("文件编辑器")).toBeInTheDocument();
-    expect(document.querySelector(".markdown-article")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("目录大纲"));
+    expect(screen.getByRole("complementary", { name: "目录大纲" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "分栏" }));
     expect(screen.getByLabelText("文件编辑器")).toBeInTheDocument();
-    expect(document.querySelector(".markdown-article")).toBeInTheDocument();
 
-    // TitleBar theme cycle updates data-theme cleanly
+    // Close clean settings.json tab via close button
+    fireEvent.click(screen.getByLabelText("关闭标签页 settings.json"));
+    expect(screen.queryByRole("tab", { name: "settings.json" })).not.toBeInTheDocument();
+
+    // Docked sidebar theme selector updates data-theme immediately
     const shell = document.querySelector(".app-shell") as HTMLElement;
-    fireEvent.click(screen.getByLabelText("切换主题")); // system -> light
-    expect(shell.dataset.theme).toBe("light");
-    fireEvent.click(screen.getByLabelText("切换主题")); // light -> paper
+    fireEvent.click(screen.getByRole("radio", { name: "暖纸白" }));
     expect(shell.dataset.theme).toBe("paper");
-    fireEvent.click(screen.getByLabelText("切换主题")); // paper -> dark
+    fireEvent.click(screen.getByRole("radio", { name: "深邃暗" }));
     expect(shell.dataset.theme).toBe("dark");
+    fireEvent.click(screen.getByRole("radio", { name: "纯净白" }));
+    expect(shell.dataset.theme).toBe("light");
 
-    // TitleBar Settings button opens Settings dialog (not Search)
+    // Toggle auto-save & sync scroll in Settings -> Reading & Editing
     fireEvent.click(screen.getByLabelText("设置"));
-    expect(screen.getByRole("dialog", { name: "偏好设置" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /阅读与编辑/ }));
+    fireEvent.click(screen.getByRole("switch", { name: "自动保存" }));
+    expect(screen.getByRole("switch", { name: "自动保存" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    // Turn auto-save back off so we can test manual dirty guard deterministically
+    fireEvent.click(screen.getByRole("switch", { name: "自动保存" }));
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "偏好设置" })).not.toBeInTheDocument();
 
-    // TitleBar Search button opens Search dialog
-    fireEvent.click(screen.getByLabelText("搜索"));
-    expect(screen.getByRole("dialog", { name: "搜索" })).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: "Escape" });
-
-    // StatusBar language toggle switches zh-CN <-> en-US immediately
-    fireEvent.click(screen.getByRole("button", { name: "中文" }));
-    expect(screen.getByRole("button", { name: "EN" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Settings")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "EN" }));
-    expect(screen.getByLabelText("设置")).toBeInTheDocument();
-
-    // Editing triggers dirty state and guards returning to welcome
+    // Edit README.md, attempt to return to Welcome, verify dirty guard dialog
     fireEvent.change(screen.getByLabelText("文件编辑器"), {
       target: { value: "# Modified draft" },
     });
@@ -68,7 +81,6 @@ describe("App end-to-end workspace flows", () => {
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "不保存" }));
 
-    // Smooth single-window transition back to Welcome screen
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "安静阅读与编辑你的本地文档" })).toBeInTheDocument();
     });

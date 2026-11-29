@@ -12,6 +12,7 @@ import {
   breadcrumbSegments,
   expandedPathsForFile,
   findNodeByPath,
+  isPathInsideWorkspace,
   joinEntryPath,
   parentDir,
   relativePath,
@@ -57,6 +58,8 @@ describe("paths", () => {
     expect(joinEntryPath("D:\\docs", "notes", "md")).toBe("D:\\docs\\notes.md");
     expect(joinEntryPath("D:\\docs", "sub", "folder")).toBe("D:\\docs\\sub");
     expect(relativePath("D:\\docs", "D:\\docs\\sub\\a.md")).toBe("sub/a.md");
+    expect(isPathInsideWorkspace("D:\\docs", "D:\\docs\\sub\\a.md")).toBe(true);
+    expect(isPathInsideWorkspace("D:\\docs", "D:\\other\\a.md")).toBe(false);
     expect(breadcrumbSegments("D:\\docs", "D:\\docs\\sub\\a.md")).toEqual(["sub", "a.md"]);
   });
 

@@ -10,10 +10,10 @@ BetterMD is a local desktop document reader and editor built with **Tauri v2**, 
   - `desktop.ts`: typed boundary for Tauri commands, dialogs, windows, and updater APIs.
 - `src/hooks/`: cohesive React state hooks (`usePreferences`, `useUpdater`).
 - `src/components/`: feature-grouped UI components:
-  - `chrome/`: `TitleBar`, `MainMenu`, `StatusBar`
+  - `chrome/`: `WindowControls`, `MainMenu`, `StatusBar`
   - `welcome/`: `WelcomeView`
-  - `workspace/`: `Sidebar`, `FileTree`, `ContextMenu`, `EditorHeader`
-  - `editors/`: `MarkdownEditor`, `JsonEditor`, `CsvEditor`, `PlainTextEditor`, `EmptyEditorState`
+  - `workspace/`: `Sidebar`, `FileTree`, `TabBar`, `ContextMenu`, `EditorHeader`
+  - `editors/`: `MarkdownEditor` (split sync scroll, outline TOC, code cards), `JsonEditor` (lazy CodeMirror), `JsonTreeView`, `CsvEditor` (lazy AG Grid + quick filter), `PlainTextEditor`, `EmptyEditorState`
   - `overlays/`: `Modal`, `SettingsModal`, `SearchModal`, `EntryModal`, `ConfirmDialog`, `ErrorDialog`
 - `src/styles/`: modular CSS design system powered by semantic custom properties (`tokens.css` defines Pure White `light`, Warm Paper `paper`, and Deep Dark `dark` themes).
 - `src-tauri/src/`: Rust file-system commands with workspace boundary checks, atomic writes, ignored-directory filtering, and unit tests.

@@ -21,6 +21,11 @@ pub struct StartupFile {
     pub workspace: String,
 }
 #[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct DropTarget {
+    pub workspace: String,
+    pub file: Option<String>,
+}
+#[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct SearchResult {
     pub path: String,
     pub line: usize,
@@ -317,6 +322,34 @@ pub fn search_workspace(root: String, extensions: Vec<String>, query: String) ->
     results
 }
 
+pub fn resolve_drop_path(raw: &Path) -> Result<DropTarget, String> {
+    if !raw.exists() {
+        return Err("The dropped path does not exist.".into());
+    }
+    let canonical = raw.canonicalize().map_err(|error| error.to_string())?;
+    if canonical.is_dir() {
+        return Ok(DropTarget {
+            workspace: canonical.to_string_lossy().into_owned(),
+            file: None,
+        });
+    }
+    if canonical.is_file() && supported(&canonical, &allowed_extensions()).is_some() {
+        let parent = canonical
+            .parent()
+            .ok_or("The dropped file has no parent directory.")?;
+        return Ok(DropTarget {
+            workspace: parent.to_string_lossy().into_owned(),
+            file: Some(canonical.to_string_lossy().into_owned()),
+        });
+    }
+    Err("Only folders or Markdown (.md), JSON (.json), text (.txt), and CSV (.csv) files can be opened.".into())
+}
+
+#[tauri::command]
+pub fn resolve_drop_target(path: String) -> Result<DropTarget, String> {
+    resolve_drop_path(Path::new(&path))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -424,6 +457,25 @@ mod tests {
         let mut results = Vec::new();
         collect_files(&root, &["md".into(), "json".into()], "BETTERMD", &mut results);
         assert_eq!(results.len(), 2);
+        fs::remove_dir_all(root).expect("cleanup");
+    }
+    #[test]
+    fn resolves_dropped_folders_and_supported_files() {
+        let root = fixture();
+        let canonical_root = root.canonicalize().expect("canon root");
+        let dir_target = resolve_drop_path(&root).expect("drop folder");
+        assert_eq!(dir_target.workspace, canonical_root.to_string_lossy());
+        assert_eq!(dir_target.file, None);
+
+        let md_path = root.join("README.md");
+        let file_target = resolve_drop_path(&md_path).expect("drop md");
+        assert_eq!(file_target.workspace, canonical_root.to_string_lossy());
+        assert_eq!(
+            file_target.file,
+            Some(md_path.canonicalize().expect("canon md").to_string_lossy().into_owned())
+        );
+
+        assert!(resolve_drop_path(&root.join("image.png")).is_err());
         fs::remove_dir_all(root).expect("cleanup");
     }
 }

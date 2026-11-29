@@ -4,7 +4,7 @@ mod workspace;
 
 use workspace::{
     create_workspace_entry, delete_workspace_entry, read_text_file, rename_workspace_entry,
-    scan_workspace, search_workspace, startup_file, write_text_file,
+    resolve_drop_target, scan_workspace, search_workspace, startup_file, write_text_file,
 };
 
 fn main() {
@@ -19,7 +19,8 @@ fn main() {
             rename_workspace_entry,
             delete_workspace_entry,
             search_workspace,
-            startup_file
+            startup_file,
+            resolve_drop_target
         ])
         .run(tauri::generate_context!())
         .expect("error while running BetterMD")

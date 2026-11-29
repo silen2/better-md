@@ -1,14 +1,29 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import {
+  BookOpen,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   LocateFixed,
+  Monitor,
+  Moon,
+  PanelLeftClose,
   Plus,
+  Search,
+  Settings,
   SlidersHorizontal,
+  Sun,
 } from "lucide-react";
-import type { FileKind, FileNode } from "../../types/workspace";
+import appIcon from "../../assets/bettermd-icon.png";
+import type {
+  FileKind,
+  FileNode,
+  Locale,
+  ThemePreference,
+} from "../../types/workspace";
 import type { Translator } from "../../lib/i18n";
 import { ALL_FILE_KINDS } from "../../lib/paths";
+import { currentDesktopWindow, isDesktopRuntime } from "../../lib/desktop";
 import { FileTree } from "./FileTree";
 
 export interface SidebarProps {
@@ -21,6 +36,13 @@ export interface SidebarProps {
   kinds: Set<FileKind>;
   canGoBack: boolean;
   canGoForward: boolean;
+  menuOpen: boolean;
+  findShortcut: string;
+  themePreference: ThemePreference;
+  locale: Locale;
+  onToggleMenu: () => void;
+  onCollapseSidebar: () => void;
+  onOpenSearch: () => void;
   onHistory: (direction: -1 | 1) => void;
   onToggleKind: (kind: FileKind) => void;
   onLocateActive: () => void;
@@ -28,6 +50,9 @@ export interface SidebarProps {
   onToggleDir: (path: string) => void;
   onOpenFile: (node: FileNode) => void;
   onOpenContextMenu: (node: FileNode, x: number, y: number) => void;
+  onSelectTheme: (theme: ThemePreference) => void;
+  onToggleLocale: () => void;
+  onOpenSettings: () => void;
   t: Translator;
 }
 
@@ -37,6 +62,13 @@ const KIND_LABELS: Record<FileKind, string> = {
   text: "文本 (.txt)",
   csv: "CSV (.csv)",
 };
+
+const THEME_BUTTONS: { id: ThemePreference; label: string; icon: typeof Sun }[] = [
+  { id: "light", label: "纯净白", icon: Sun },
+  { id: "paper", label: "暖纸白", icon: BookOpen },
+  { id: "dark", label: "深邃暗", icon: Moon },
+  { id: "system", label: "跟随系统", icon: Monitor },
+];
 
 export function Sidebar({
   workspaceName,
@@ -48,6 +80,13 @@ export function Sidebar({
   kinds,
   canGoBack,
   canGoForward,
+  menuOpen,
+  findShortcut,
+  themePreference,
+  locale,
+  onToggleMenu,
+  onCollapseSidebar,
+  onOpenSearch,
   onHistory,
   onToggleKind,
   onLocateActive,
@@ -55,6 +94,9 @@ export function Sidebar({
   onToggleDir,
   onOpenFile,
   onOpenContextMenu,
+  onSelectTheme,
+  onToggleLocale,
+  onOpenSettings,
   t,
 }: SidebarProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -85,27 +127,75 @@ export function Sidebar({
     };
   }, [filtersOpen]);
 
+  const handleHeaderDrag = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (
+      event.button === 0 &&
+      event.detail === 1 &&
+      event.target === event.currentTarget &&
+      isDesktopRuntime()
+    ) {
+      void currentDesktopWindow().startDragging();
+    }
+  };
+
   const isFiltered = kinds.size < ALL_FILE_KINDS.length;
 
   return (
     <aside className="sidebar" style={{ width }}>
-      <div className="sidebar-header">
-        <span className="sidebar-title" title={workspaceName}>
-          {workspaceName}
-        </span>
+      <div
+        className="sidebar-top"
+        data-tauri-drag-region
+        onMouseDown={handleHeaderDrag}
+      >
+        <button
+          type="button"
+          className={`sidebar-workspace-btn ${menuOpen ? "is-active" : ""}`}
+          title={`${workspaceName} · ${t("主菜单")}`}
+          aria-label={t("主菜单")}
+          aria-expanded={menuOpen}
+          onClick={onToggleMenu}
+        >
+          <img src={appIcon} alt="BetterMD" />
+          <span className="sidebar-workspace-name">{workspaceName}</span>
+          <ChevronDown size={13} strokeWidth={2} className="sidebar-workspace-chevron" />
+        </button>
+
         <button
           type="button"
           className="icon-btn"
-          title={t("新建")}
-          aria-label={t("新建")}
-          onClick={onNewEntry}
+          title={t("收起侧边栏")}
+          aria-label={t("收起侧边栏")}
+          onClick={onCollapseSidebar}
         >
-          <Plus size={15} strokeWidth={2} />
+          <PanelLeftClose size={15} strokeWidth={1.85} />
         </button>
       </div>
 
-      <div className="sidebar-subbar">
+      <div className="sidebar-search-wrap">
+        <button
+          type="button"
+          className="sidebar-search-btn"
+          aria-label={t("搜索")}
+          onClick={onOpenSearch}
+        >
+          <Search size={14} strokeWidth={1.9} />
+          <span className="sidebar-search-label">{t("搜索文档…")}</span>
+          {findShortcut && <kbd className="keycap">{findShortcut}</kbd>}
+        </button>
+      </div>
+
+      <div className="sidebar-section-bar">
+        <span className="sidebar-section-label">{t("文件")}</span>
         <div className="sidebar-tools">
+          <button
+            type="button"
+            className="icon-btn icon-btn-sm"
+            title={t("新建")}
+            aria-label={t("新建")}
+            onClick={onNewEntry}
+          >
+            <Plus size={14} strokeWidth={2} />
+          </button>
           <button
             type="button"
             className="icon-btn icon-btn-sm"
@@ -126,8 +216,6 @@ export function Sidebar({
           >
             <ChevronRight size={14} strokeWidth={2} />
           </button>
-        </div>
-        <div className="sidebar-tools">
           <button
             ref={filterBtnRef}
             type="button"
@@ -137,7 +225,7 @@ export function Sidebar({
             aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen((open) => !open)}
           >
-            <SlidersHorizontal size={13.5} strokeWidth={2} />
+            <SlidersHorizontal size={13} strokeWidth={2} />
           </button>
           <button
             type="button"
@@ -147,13 +235,18 @@ export function Sidebar({
             disabled={!activePath}
             onClick={onLocateActive}
           >
-            <LocateFixed size={13.5} strokeWidth={2} />
+            <LocateFixed size={13} strokeWidth={2} />
           </button>
         </div>
       </div>
 
       {filtersOpen && (
-        <div ref={filterRef} className="filter-popover" role="region" aria-label={t("显示文件类型")}>
+        <div
+          ref={filterRef}
+          className="filter-popover"
+          role="region"
+          aria-label={t("显示文件类型")}
+        >
           <div className="filter-popover-title">{t("显示文件类型")}</div>
           {ALL_FILE_KINDS.map((kind) => (
             <label key={kind} className="filter-option">
@@ -189,6 +282,49 @@ export function Sidebar({
             {t("此工作区中暂无符合筛选条件的文档。")}
           </div>
         )}
+      </div>
+
+      <div className="sidebar-footer">
+        <div className="sidebar-theme-group" role="radiogroup" aria-label={t("主题风格")}>
+          {THEME_BUTTONS.map((btn) => {
+            const Icon = btn.icon;
+            const selected = themePreference === btn.id;
+            return (
+              <button
+                key={btn.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                className={`sidebar-theme-btn ${selected ? "is-selected" : ""}`}
+                title={t(btn.label)}
+                aria-label={t(btn.label)}
+                onClick={() => onSelectTheme(btn.id)}
+              >
+                <Icon size={13.5} strokeWidth={1.9} />
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="sidebar-footer-actions">
+          <button
+            type="button"
+            className="sidebar-locale-btn"
+            title={t("界面语言")}
+            onClick={onToggleLocale}
+          >
+            {locale === "zh-CN" ? "中文" : "EN"}
+          </button>
+          <button
+            type="button"
+            className="icon-btn icon-btn-sm"
+            title={t("设置")}
+            aria-label={t("设置")}
+            onClick={onOpenSettings}
+          >
+            <Settings size={14} strokeWidth={1.85} />
+          </button>
+        </div>
       </div>
     </aside>
   );

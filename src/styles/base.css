@@ -17,7 +17,7 @@ body {
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-primary);
-  background: var(--bg-canvas);
+  background: var(--bg-shell);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -39,9 +39,18 @@ button {
   padding: 0;
 }
 
+button svg {
+  display: block;
+  flex-shrink: 0;
+}
+
 button:disabled {
   cursor: default;
-  opacity: 0.4;
+  opacity: 0.38;
+}
+
+button:focus:not(:focus-visible) {
+  outline: none;
 }
 
 button:focus-visible,
@@ -56,7 +65,7 @@ textarea:focus-visible {
   background: var(--accent-soft);
 }
 
-/* Unified subtle scrollbars */
+/* Subtle organic scrollbars */
 *::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -79,7 +88,7 @@ textarea:focus-visible {
   background-clip: padding-box;
 }
 
-/* Shared Application Shell */
+/* Application Shell */
 .app-shell {
   position: relative;
   display: flex;
@@ -87,39 +96,33 @@ textarea:focus-visible {
   height: 100vh;
   width: 100vw;
   overflow: hidden;
-  background: var(--bg-canvas);
+  background: var(--bg-shell);
   color: var(--text-primary);
 }
 
-.app-body {
-  position: relative;
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-
-/* Shared Button Primitives */
+/* Tactile Button Primitives */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-default);
   background: var(--bg-elevated);
   color: var(--text-primary);
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1;
   white-space: nowrap;
+  box-shadow: var(--shadow-xs);
   transition:
     background var(--transition-fast),
     border-color var(--transition-fast),
     color var(--transition-fast),
     box-shadow var(--transition-fast),
-    transform 80ms ease;
+    transform 90ms ease;
 }
 
 .btn:hover:not(:disabled) {
@@ -133,20 +136,21 @@ textarea:focus-visible {
 
 .btn-primary {
   background: var(--accent);
-  border-color: var(--accent);
+  border-color: transparent;
   color: var(--text-inverse);
-  box-shadow: var(--shadow-xs);
+  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .btn-primary:hover:not(:disabled) {
   background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  border-color: transparent;
   color: var(--text-inverse);
 }
 
 .btn-ghost {
   border-color: transparent;
   background: transparent;
+  box-shadow: none;
   color: var(--text-secondary);
 }
 
@@ -158,21 +162,21 @@ textarea:focus-visible {
 
 .btn-danger {
   background: var(--danger);
-  border-color: var(--danger);
+  border-color: transparent;
   color: #ffffff;
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.22);
 }
 
 .btn-danger:hover:not(:disabled) {
   background: var(--danger-hover);
-  border-color: var(--danger-hover);
   color: #ffffff;
 }
 
 .btn-sm {
-  height: 27px;
-  padding: 0 9px;
+  height: 28px;
+  padding: 0 10px;
   font-size: 12px;
-  border-radius: 6px;
+  border-radius: 7px;
 }
 
 .icon-btn {
@@ -182,7 +186,7 @@ textarea:focus-visible {
   width: 28px;
   height: 28px;
   flex-shrink: 0;
-  border-radius: 6px;
+  border-radius: 7px;
   color: var(--text-secondary);
   transition:
     background var(--transition-fast),
@@ -195,17 +199,23 @@ textarea:focus-visible {
 }
 
 .icon-btn.is-active {
-  background: var(--bg-active);
+  background: var(--accent-soft);
   color: var(--accent-text);
 }
 
-/* Segmented Control */
+.icon-btn-sm {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+/* Tactile Segmented Control */
 .segmented {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-sm);
+  padding: 2.5px;
+  border-radius: 9px;
   background: var(--bg-surface-subtle);
   border: 1px solid var(--border-subtle);
 }
@@ -213,12 +223,14 @@ textarea:focus-visible {
 .segmented-item {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: 5px;
+  height: 25px;
+  padding: 0 10px;
+  border-radius: 6.5px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 550;
+  line-height: 1;
   color: var(--text-secondary);
   transition:
     background var(--transition-fast),
@@ -236,19 +248,36 @@ textarea:focus-visible {
   box-shadow: var(--shadow-xs);
 }
 
-/* Subtle Keycap */
+/* Mathematically Centered Keycap */
 kbd.keycap {
   display: inline-flex;
   align-items: center;
-  padding: 1px 6px;
-  border-radius: 5px;
+  justify-content: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4.5px;
   border: 1px solid var(--border-default);
   background: var(--bg-surface);
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
 }
+
+/* Colored Format Dots */
+.format-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.format-dot.kind-md { background: var(--kind-md); }
+.format-dot.kind-json { background: var(--kind-json); }
+.format-dot.kind-csv { background: var(--kind-csv); }
+.format-dot.kind-text { background: var(--kind-text); }
 
 @keyframes fadeIn {
   from { opacity: 0; }
