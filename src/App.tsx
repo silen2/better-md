@@ -14,6 +14,7 @@ import { EditorView } from "@codemirror/view";
 import type { AgGridReact } from "ag-grid-react";
 import { FolderInput } from "lucide-react";
 import type {
+  ComparePair,
   CsvGridRow,
   CsvTable,
   CsvViewMode,
@@ -42,6 +43,12 @@ import {
 import { parseCsvTable, serializeCsv } from "./lib/csv";
 import { prettyJsonOrRaw, transformJson } from "./lib/json";
 import { findInText, lineRange } from "./lib/search";
+import {
+  canStartCompare,
+  getValidCompareTabs,
+  isPathInComparePair,
+  resolveComparePair,
+} from "./lib/tabs";
 import { normaliseShortcut } from "./lib/shortcuts";
 import { DEFAULT_SIDEBAR_WIDTH } from "./lib/preferences";
 import { DEMO_WORKSPACE_ROOT, isDemoMode } from "./lib/demoWorkspace";
@@ -70,10 +77,15 @@ import { StatusBar } from "./components/chrome/StatusBar";
 import { WelcomeView } from "./components/welcome/WelcomeView";
 import { Sidebar } from "./components/workspace/Sidebar";
 import { TabBar } from "./components/workspace/TabBar";
+import {
+  TabContextMenu,
+  type TabContextMenuState,
+} from "./components/workspace/TabContextMenu";
 import { ContextMenu, type ContextMenuState } from "./components/workspace/ContextMenu";
 import { EditorHeader } from "./components/workspace/EditorHeader";
 import { EmptyEditorState } from "./components/editors/EmptyEditorState";
 import { MarkdownEditor } from "./components/editors/MarkdownEditor";
+import { SplitCompareView } from "./components/editors/SplitCompareView";
 import { JsonTreeView } from "./components/editors/JsonTreeView";
 import { PlainTextEditor } from "./components/editors/PlainTextEditor";
 import { SettingsModal } from "./components/overlays/SettingsModal";
@@ -91,6 +103,7 @@ const LazyCsvEditor = lazy(() =>
 
 type PendingAction =
   | { type: "close-tab"; path: string }
+  | { type: "close-tabs"; paths: string[] }
   | { type: "switch-workspace"; folder: string; fileToOpen?: string }
   | { type: "return-welcome" }
   | { type: "close-window" };
@@ -132,6 +145,7 @@ export function App() {
   // Multi-Tab Document State
   const [tabs, setTabs] = useState<OpenTab[]>([]);
   const [activeTabPath, setActiveTabPath] = useState<string>();
+  const [comparePair, setComparePair] = useState<ComparePair | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [fileHistory, setFileHistory] = useState<FileNode[]>([]);
   const [fileHistoryIndex, setFileHistoryIndex] = useState(-1);
@@ -148,6 +162,7 @@ export function App() {
   const [pendingSearchFocus, setPendingSearchFocus] = useState<SearchFocus>();
 
   const [contextMenu, setContextMenu] = useState<ContextMenuState>();
+  const [tabMenu, setTabMenu] = useState<TabContextMenuState>();
   const [entryModal, setEntryModal] = useState<EntryModalState>();
   const [deleteTarget, setDeleteTarget] = useState<FileNode>();
   const [pendingAction, setPendingAction] = useState<PendingAction>();
@@ -164,6 +179,13 @@ export function App() {
   const activeTab = useMemo(
     () => tabs.find((tab) => tab.node.path === activeTabPath),
     [activeTabPath, tabs],
+  );
+  const compareTabs = useMemo(
+    () => getValidCompareTabs(tabs, comparePair),
+    [comparePair, tabs],
+  );
+  const isComparingActive = Boolean(
+    compareTabs && isPathInComparePair(comparePair, activeTabPath),
   );
   const current = activeTab?.node;
   const content = activeTab?.content ?? "";
@@ -294,6 +316,8 @@ export function App() {
             setTree([]);
             setTabs([]);
             setActiveTabPath(undefined);
+            setComparePair(null);
+            setTabMenu(undefined);
             setFileHistory([]);
             setFileHistoryIndex(-1);
             setSearchScope(null);
@@ -436,34 +460,109 @@ export function App() {
     [fileHistoryIndex, prefs.textTypes.markdownView, t],
   );
 
-  const removeTabNow = useCallback((path: string) => {
+  const removeTabsNow = useCallback((paths: string[]) => {
+    if (paths.length === 0) return;
+    const removeSet = new Set(paths);
     setTabs((prev) => {
-      const idx = prev.findIndex((tab) => tab.node.path === path);
-      if (idx < 0) return prev;
-      const next = prev.filter((tab) => tab.node.path !== path);
+      const firstRemovedIdx = prev.findIndex((tab) => removeSet.has(tab.node.path));
+      if (firstRemovedIdx < 0) return prev;
+      const next = prev.filter((tab) => !removeSet.has(tab.node.path));
       setActiveTabPath((curr) => {
-        if (curr !== path) return curr;
-        const fallback = next[Math.min(idx, next.length - 1)];
+        if (curr && !removeSet.has(curr)) return curr;
+        const fallback = next[Math.min(firstRemovedIdx, next.length - 1)];
         return fallback?.node.path;
       });
       return next;
     });
+    setComparePair((prev) =>
+      prev && (removeSet.has(prev[0]) || removeSet.has(prev[1])) ? null : prev,
+    );
+    setTabMenu((prev) => (prev && removeSet.has(prev.path) ? undefined : prev));
     setCsvSearchCell(undefined);
     setToolFeedback(undefined);
   }, []);
 
-  const requestCloseTab = useCallback(
+  const removeTabNow = useCallback(
     (path: string) => {
-      const target = tabsRef.current.find((tab) => tab.node.path === path);
-      if (!target) return;
-      if (target.content !== target.savedContent) {
-        setPendingAction({ type: "close-tab", path });
+      removeTabsNow([path]);
+    },
+    [removeTabsNow],
+  );
+
+  const requestCloseTabs = useCallback(
+    (paths: string[]) => {
+      if (paths.length === 0) return;
+      const targetSet = new Set(paths);
+      const dirtyTargets = tabsRef.current.filter(
+        (tab) => targetSet.has(tab.node.path) && tab.content !== tab.savedContent,
+      );
+      if (dirtyTargets.length === 0) {
+        removeTabsNow(paths);
         return;
       }
-      removeTabNow(path);
+      if (paths.length === 1) {
+        setPendingAction({ type: "close-tab", path: paths[0] });
+        return;
+      }
+      setPendingAction({ type: "close-tabs", paths });
     },
-    [removeTabNow],
+    [removeTabsNow],
   );
+
+  const requestCloseTab = useCallback(
+    (path: string) => {
+      requestCloseTabs([path]);
+    },
+    [requestCloseTabs],
+  );
+
+  const requestCloseOtherTabs = useCallback(
+    (keepPath: string) => {
+      const others = tabsRef.current
+        .filter((tab) => tab.node.path !== keepPath)
+        .map((tab) => tab.node.path);
+      requestCloseTabs(others);
+    },
+    [requestCloseTabs],
+  );
+
+  const requestCloseAllTabs = useCallback(() => {
+    const all = tabsRef.current.map((tab) => tab.node.path);
+    requestCloseTabs(all);
+  }, [requestCloseTabs]);
+
+  const handleToggleCompareTab = useCallback(
+    (targetPath: string) => {
+      if (isPathInComparePair(comparePair, targetPath)) {
+        setComparePair(null);
+        return;
+      }
+      if (!canStartCompare(tabsRef.current, targetPath)) return;
+      const pair = resolveComparePair(tabsRef.current, targetPath);
+      if (!pair) return;
+      setComparePair(pair);
+      setActiveTabPath(targetPath);
+      setOutlineOpen(false);
+      setToolFeedback(undefined);
+    },
+    [comparePair],
+  );
+
+  const handleSwapComparePanes = useCallback(() => {
+    setComparePair((prev) => {
+      if (!prev) return prev;
+      const [leftPath, rightPath] = prev;
+      setTabs((currTabs) => {
+        const leftIdx = currTabs.findIndex((tab) => tab.node.path === leftPath);
+        const rightIdx = currTabs.findIndex((tab) => tab.node.path === rightPath);
+        if (leftIdx < 0 || rightIdx < 0) return currTabs;
+        const copy = [...currTabs];
+        [copy[leftIdx], copy[rightIdx]] = [copy[rightIdx], copy[leftIdx]];
+        return copy;
+      });
+      return [rightPath, leftPath];
+    });
+  }, []);
 
   const enterWorkspace = useCallback(
     (folder: string, fileToOpen?: string) => {
@@ -471,6 +570,8 @@ export function App() {
       setRoot(folder);
       setTabs([]);
       setActiveTabPath(undefined);
+      setComparePair(null);
+      setTabMenu(undefined);
       setSaveState("idle");
       setFileHistory([]);
       setFileHistoryIndex(-1);
@@ -657,6 +758,8 @@ export function App() {
     setTree([]);
     setTabs([]);
     setActiveTabPath(undefined);
+    setComparePair(null);
+    setTabMenu(undefined);
     setFileHistory([]);
     setFileHistoryIndex(-1);
     setSearchScope(null);
@@ -697,6 +800,21 @@ export function App() {
     return saveTabByPath(activeTabPath);
   }, [activeTabPath, saveTabByPath]);
 
+  const saveTabsByPaths = useCallback(
+    async (paths: string[]): Promise<boolean> => {
+      const targetSet = new Set(paths);
+      const dirty = tabsRef.current.filter(
+        (tab) => targetSet.has(tab.node.path) && tab.content !== tab.savedContent,
+      );
+      for (const tab of dirty) {
+        const ok = await saveTabByPath(tab.node.path);
+        if (!ok) return false;
+      }
+      return true;
+    },
+    [saveTabByPath],
+  );
+
   const saveAllDirtyTabs = useCallback(async (): Promise<boolean> => {
     const dirty = tabsRef.current.filter((tab) => tab.content !== tab.savedContent);
     for (const tab of dirty) {
@@ -731,6 +849,8 @@ export function App() {
     if (!action) return;
     if (action.type === "close-tab") {
       removeTabNow(action.path);
+    } else if (action.type === "close-tabs") {
+      removeTabsNow(action.paths);
     } else if (action.type === "switch-workspace") {
       enterWorkspace(action.folder, action.fileToOpen);
     } else if (action.type === "return-welcome") {
@@ -738,24 +858,28 @@ export function App() {
       setTree([]);
       setTabs([]);
       setActiveTabPath(undefined);
+      setComparePair(null);
+      setTabMenu(undefined);
       setFileHistory([]);
       setFileHistoryIndex(-1);
       setSearchScope(null);
     } else if (action.type === "close-window") {
       finishCloseWindow();
     }
-  }, [enterWorkspace, finishCloseWindow, pendingAction, removeTabNow]);
+  }, [enterWorkspace, finishCloseWindow, pendingAction, removeTabNow, removeTabsNow]);
 
   const saveAndExecutePending = useCallback(async () => {
     if (!pendingAction) return;
     const ok =
       pendingAction.type === "close-tab"
         ? await saveTabByPath(pendingAction.path)
-        : await saveAllDirtyTabs();
+        : pendingAction.type === "close-tabs"
+          ? await saveTabsByPaths(pendingAction.paths)
+          : await saveAllDirtyTabs();
     if (ok) {
       executePendingAction();
     }
-  }, [executePendingAction, pendingAction, saveAllDirtyTabs, saveTabByPath]);
+  }, [executePendingAction, pendingAction, saveAllDirtyTabs, saveTabByPath, saveTabsByPaths]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -939,6 +1063,14 @@ export function App() {
         if (activeTabPath === entryModal.node.path) {
           setActiveTabPath(nextPath);
         }
+        setComparePair((prev) => {
+          if (!prev) return prev;
+          const nextLeft = prev[0] === entryModal.node.path ? nextPath : prev[0];
+          const nextRight = prev[1] === entryModal.node.path ? nextPath : prev[1];
+          return nextLeft === prev[0] && nextRight === prev[1]
+            ? prev
+            : [nextLeft, nextRight];
+        });
         setFileHistory((items) =>
           items.map((item) =>
             item.path === entryModal.node.path
@@ -1046,6 +1178,9 @@ export function App() {
       }
     } else {
       setCsvSearchCell(undefined);
+      if (isComparingActive) {
+        setComparePair(null);
+      }
       if (current?.extension === "md" && viewMode === "preview") {
         updateActiveTab((tab) => ({ ...tab, viewMode: "split" }));
       }
@@ -1075,6 +1210,7 @@ export function App() {
     csvViewMode,
     current?.extension,
     current?.path,
+    isComparingActive,
     jsonViewMode,
     pendingSearchFocus,
     showToolFeedback,
@@ -1101,9 +1237,8 @@ export function App() {
     window.addEventListener("mouseup", onUp);
   };
 
-  const handleOpenMarkdownLink = (href: string) => {
-    if (!current) return;
-    const targetPath = resolveWorkspaceLink(current.path, href);
+  const handleOpenMarkdownLinkFrom = (sourcePath: string, href: string) => {
+    const targetPath = resolveWorkspaceLink(sourcePath, href);
     const ext = supportedFileKind(targetPath);
     if (!ext) return;
     setExpanded((prev) => new Set([...prev, ...expandedPathsForFile(targetPath)]));
@@ -1113,6 +1248,11 @@ export function App() {
       is_dir: false,
       extension: ext,
     });
+  };
+
+  const handleOpenMarkdownLink = (href: string) => {
+    if (!current) return;
+    handleOpenMarkdownLinkFrom(current.path, href);
   };
 
   const openSearchModal = () => {
@@ -1131,8 +1271,17 @@ export function App() {
     "--editor-line-height": String(prefs.appearance.lineHeight),
   } as CSSProperties;
 
-  const pendingIsMultiDirty =
-    pendingAction?.type !== "close-tab" && dirtyTabs.length > 1;
+  const pendingDirtyCount = useMemo(() => {
+    if (!pendingAction) return 0;
+    if (pendingAction.type === "close-tab") return 1;
+    if (pendingAction.type === "close-tabs") {
+      const targetSet = new Set(pendingAction.paths);
+      return dirtyTabs.filter((tab) => targetSet.has(tab.node.path)).length;
+    }
+    return dirtyTabs.length;
+  }, [dirtyTabs, pendingAction]);
+
+  const pendingIsMultiDirty = pendingDirtyCount > 1;
 
   return (
     <div className="app-shell" data-theme={prefs.resolvedTheme} style={shellStyle}>
@@ -1236,6 +1385,7 @@ export function App() {
                 menuOpen={menuOpen}
                 maximized={maximized}
                 viewMode={viewMode}
+                compareMode={isComparingActive}
                 outlineOpen={outlineOpen}
                 jsonViewMode={jsonViewMode}
                 csvViewMode={csvViewMode}
@@ -1250,16 +1400,20 @@ export function App() {
                   setSettingsOpen(true);
                 }}
                 onSave={() => void saveCurrent()}
-                onMarkdownMode={(mode) =>
-                  updateActiveTab((tab) => ({ ...tab, viewMode: mode }))
-                }
+                onMarkdownMode={(mode) => {
+                  if (isComparingActive && mode !== "preview") return;
+                  updateActiveTab((tab) => ({ ...tab, viewMode: mode }));
+                }}
+                onExitCompare={() => setComparePair(null)}
                 onToggleOutline={() => setOutlineOpen((open) => !open)}
-                onJsonViewMode={(mode) =>
-                  updateActiveTab((tab) => ({ ...tab, jsonViewMode: mode }))
-                }
-                onCsvViewMode={(mode) =>
-                  updateActiveTab((tab) => ({ ...tab, csvViewMode: mode }))
-                }
+                onJsonViewMode={(mode) => {
+                  if (isComparingActive && mode !== "tree") return;
+                  updateActiveTab((tab) => ({ ...tab, jsonViewMode: mode }));
+                }}
+                onCsvViewMode={(mode) => {
+                  if (isComparingActive && mode !== "table") return;
+                  updateActiveTab((tab) => ({ ...tab, csvViewMode: mode }));
+                }}
                 onCloseWindow={requestCloseWindow}
                 t={t}
               />
@@ -1267,12 +1421,18 @@ export function App() {
               <TabBar
                 tabs={tabs}
                 activePath={activeTabPath}
+                comparePair={compareTabs ? comparePair : null}
                 onSelectTab={(path) => {
                   setActiveTabPath(path);
                   setToolFeedback(undefined);
                   setCsvSearchCell(undefined);
                 }}
                 onCloseTab={requestCloseTab}
+                onOpenTabMenu={(path, x, y) => {
+                  setContextMenu(undefined);
+                  setMenuOpen(false);
+                  setTabMenu({ path, x, y });
+                }}
                 t={t}
               />
 
@@ -1284,6 +1444,25 @@ export function App() {
                     setSearchQuery("");
                     setSearchMatches([]);
                   }}
+                  t={t}
+                />
+              ) : isComparingActive && compareTabs ? (
+                <SplitCompareView
+                  leftTab={compareTabs[0]}
+                  rightTab={compareTabs[1]}
+                  activePath={activeTabPath}
+                  workspaceRoot={root}
+                  locale={prefs.locale}
+                  onFocusPane={(path) => {
+                    if (activeTabPath !== path) {
+                      setActiveTabPath(path);
+                      setToolFeedback(undefined);
+                    }
+                  }}
+                  onOpenLink={handleOpenMarkdownLinkFrom}
+                  onSwapPanes={handleSwapComparePanes}
+                  onExitCompare={() => setComparePair(null)}
+                  onNotify={showToolFeedback}
                   t={t}
                 />
               ) : current.extension === "md" ? (
@@ -1439,6 +1618,24 @@ export function App() {
         />
       )}
 
+      {tabMenu && (
+        <TabContextMenu
+          menu={tabMenu}
+          isCompared={Boolean(compareTabs && isPathInComparePair(comparePair, tabMenu.path))}
+          canCompare={canStartCompare(tabs, tabMenu.path)}
+          compareDisabledReason={t(
+            tabs.length < 2 ? "至少打开两个标签页才可对比" : "仅在阅读模式下可用",
+          )}
+          canCloseOthers={tabs.length > 1}
+          onToggleCompare={handleToggleCompareTab}
+          onCloseTab={requestCloseTab}
+          onCloseOtherTabs={requestCloseOtherTabs}
+          onCloseAllTabs={requestCloseAllTabs}
+          onClose={() => setTabMenu(undefined)}
+          t={t}
+        />
+      )}
+
       {settingsOpen && (
         <SettingsModal
           locale={prefs.locale}
@@ -1540,7 +1737,7 @@ export function App() {
           message={
             pendingIsMultiDirty
               ? t("有 {count} 个标签页包含未保存的更改，是否先全部保存？", {
-                  count: dirtyTabs.length,
+                  count: pendingDirtyCount,
                 })
               : t("当前文档有尚未保存的更改，是否先保存？")
           }

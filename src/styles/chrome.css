@@ -75,6 +75,16 @@
   background: var(--bg-hover);
 }
 
+.menu-item:disabled {
+  opacity: 0.44;
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.menu-item:disabled .menu-item-icon {
+  color: var(--text-muted);
+}
+
 .menu-item.is-danger {
   color: var(--danger);
 }

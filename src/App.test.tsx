@@ -192,4 +192,71 @@ describe("App end-to-end workspace flows", () => {
       readSpy.mockRestore();
     }
   });
+
+  it("supports tab right-click compare in reading mode, disables source/split, middle-click close, and batch close", async () => {
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("文件编辑器")).toBeInTheDocument();
+    });
+
+    // Open two more tabs alongside README.md -> [README.md, reading-notes.txt, settings.json]
+    fireEvent.click(screen.getByRole("button", { name: "notes" }));
+    fireEvent.click(screen.getByRole("button", { name: "reading-notes.txt" }));
+    fireEvent.click(screen.getByRole("button", { name: "data" }));
+    fireEvent.click(screen.getByRole("button", { name: "settings.json" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "settings.json" })).toBeInTheDocument();
+    });
+
+    // Select README.md (currently in default split mode) -> right-click: 分页对比 must be disabled
+    fireEvent.click(screen.getByRole("tab", { name: "README.md" }));
+    fireEvent.contextMenu(screen.getByRole("tab", { name: "README.md" }));
+    expect(screen.getByRole("menuitem", { name: "分页对比" })).toBeDisabled();
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    // Switch README.md to 阅读 mode -> right-click: 分页对比 is now enabled
+    fireEvent.click(screen.getByRole("button", { name: "阅读" }));
+    fireEvent.contextMenu(screen.getByRole("tab", { name: "README.md" }));
+    const compareItem = screen.getByRole("menuitem", { name: "分页对比" });
+    expect(compareItem).not.toBeDisabled();
+    fireEvent.click(compareItem);
+
+    // Chrome-style merged split tab group + two-pane compare view active
+    expect(screen.getByTestId("tab-split-group")).toBeInTheDocument();
+    expect(screen.getByTestId("split-compare-view")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "源码模式" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "分栏" })).toBeDisabled();
+
+    // Right-click merged tab to exit compare mode
+    fireEvent.contextMenu(screen.getByRole("tab", { name: "README.md" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "取消分页对比" }));
+    expect(screen.queryByTestId("split-compare-view")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "源码模式" })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "分栏" })).not.toBeDisabled();
+
+    // Middle-click (button 1 auxclick) closes settings.json tab
+    fireEvent(
+      screen.getByRole("tab", { name: "settings.json" }),
+      new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }),
+    );
+    expect(screen.queryByRole("tab", { name: "settings.json" })).not.toBeInTheDocument();
+
+    // Re-open settings.json and test 关闭其他页 + 关闭全部页 via tab right-click menu
+    fireEvent.click(screen.getByRole("button", { name: "settings.json" }));
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "settings.json" })).toBeInTheDocument();
+    });
+
+    fireEvent.contextMenu(screen.getByRole("tab", { name: "README.md" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "关闭其他页" }));
+    expect(screen.getByRole("tab", { name: "README.md" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "reading-notes.txt" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "settings.json" })).not.toBeInTheDocument();
+
+    fireEvent.contextMenu(screen.getByRole("tab", { name: "README.md" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "关闭全部页" }));
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+  });
 });

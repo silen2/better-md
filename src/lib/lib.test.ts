@@ -22,6 +22,7 @@ import {
 import { parseCsvTable, serializeCsv } from "./csv";
 import { isValidJson, prettyJsonOrRaw, transformJson } from "./json";
 import { findInText, lineRange, splitHighlightSegments } from "./search";
+import { canStartCompare, getValidCompareTabs, resolveComparePair } from "./tabs";
 import { canRecordShortcut, normaliseShortcut } from "./shortcuts";
 import {
   clampAppearance,
@@ -193,5 +194,44 @@ describe("desktop bridge", () => {
       root: "D:/docs",
       path: "D:/docs/c.md",
     });
+  });
+});
+
+describe("tab split compare helpers", () => {
+  const makeTab = (path: string, ext: "md" | "text" | "json", viewMode: "text" | "split" | "preview" = "split") => ({
+    node: { name: path.split("/").pop()!, path, is_dir: false, extension: ext },
+    content: "",
+    savedContent: "",
+    viewMode,
+    jsonViewMode: "code" as const,
+    csvViewMode: "table" as const,
+    csvHasHeader: true,
+  });
+
+  it("enables compare only for reading-mode markdown tabs when at least 2 tabs are open", () => {
+    const a = makeTab("D:/ws/a.md", "md", "preview");
+    const b = makeTab("D:/ws/b.md", "md", "split");
+    const c = makeTab("D:/ws/c.txt", "text", "preview");
+
+    expect(canStartCompare([a], a.node.path)).toBe(false);
+    expect(canStartCompare([a, b], a.node.path)).toBe(true);
+    expect(canStartCompare([a, b], b.node.path)).toBe(false);
+    expect(canStartCompare([a, c], c.node.path)).toBe(false);
+  });
+
+  it("pairs with the right adjacent tab, or left adjacent tab when already last", () => {
+    const a = makeTab("D:/ws/a.md", "md", "preview");
+    const b = makeTab("D:/ws/b.md", "md", "preview");
+    const c = makeTab("D:/ws/c.md", "md", "preview");
+    const list = [a, b, c];
+
+    expect(resolveComparePair(list, a.node.path)).toEqual([a.node.path, b.node.path]);
+    expect(resolveComparePair(list, b.node.path)).toEqual([b.node.path, c.node.path]);
+    expect(resolveComparePair(list, c.node.path)).toEqual([b.node.path, c.node.path]);
+    expect(resolveComparePair([a], a.node.path)).toBeNull();
+    expect(getValidCompareTabs(list, [a.node.path, b.node.path])?.map((t) => t.node.path)).toEqual([
+      a.node.path,
+      b.node.path,
+    ]);
   });
 });

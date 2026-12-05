@@ -92,6 +92,41 @@ function CodeBlockCard({
   );
 }
 
+export function MarkdownPreviewArticle({
+  value,
+  onOpenLink,
+  t,
+}: {
+  value: string;
+  onOpenLink: (href: string) => void;
+  t: Translator;
+}) {
+  const handleArticleClick = (event: MouseEvent<HTMLElement>) => {
+    const anchor = (event.target as Element).closest("a") as HTMLAnchorElement | null;
+    const href = anchor?.getAttribute("href");
+    if (!anchor || !href || /^(https?:|mailto:|#)/i.test(href)) return;
+    event.preventDefault();
+    onOpenLink(href);
+  };
+
+  const components = useMemo(
+    () => ({
+      pre: ({ children }: { children?: ReactNode }) => (
+        <CodeBlockCard t={t}>{children}</CodeBlockCard>
+      ),
+    }),
+    [t],
+  );
+
+  return (
+    <article className="markdown-article" onClick={handleArticleClick}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+        {value}
+      </ReactMarkdown>
+    </article>
+  );
+}
+
 export interface MarkdownEditorProps {
   value: string;
   viewMode: ViewMode;
@@ -178,14 +213,6 @@ export function MarkdownEditor({
     window.addEventListener("mouseup", onUp);
   };
 
-  const handleArticleClick = (event: MouseEvent<HTMLElement>) => {
-    const anchor = (event.target as Element).closest("a") as HTMLAnchorElement | null;
-    const href = anchor?.getAttribute("href");
-    if (!anchor || !href || /^(https?:|mailto:|#)/i.test(href)) return;
-    event.preventDefault();
-    onOpenLink(href);
-  };
-
   const jumpToHeading = (headingIndex: number) => {
     const container = previewRef.current;
     if (!container) return;
@@ -195,15 +222,6 @@ export function MarkdownEditor({
       el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   };
-
-  const components = useMemo(
-    () => ({
-      pre: ({ children }: { children?: ReactNode }) => (
-        <CodeBlockCard t={t}>{children}</CodeBlockCard>
-      ),
-    }),
-    [t],
-  );
 
   return (
     <div ref={containerRef} className={`markdown-stage is-${viewMode}`}>
@@ -241,11 +259,7 @@ export function MarkdownEditor({
           className="markdown-preview-scroll"
           onScroll={handlePreviewScroll}
         >
-          <article className="markdown-article" onClick={handleArticleClick}>
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-              {value}
-            </ReactMarkdown>
-          </article>
+          <MarkdownPreviewArticle value={value} onOpenLink={onOpenLink} t={t} />
         </div>
       )}
 

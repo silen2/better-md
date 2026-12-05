@@ -1,6 +1,7 @@
 export type FileKind = "md" | "json" | "text" | "csv";
 export type EntryKind = FileKind | "folder";
 export type ViewMode = "text" | "split" | "preview";
+export type ComparePair = [string, string];
 export type JsonViewMode = "code" | "tree";
 export type CsvViewMode = "table" | "text";
 export type Locale = "zh-CN" | "en-US";

@@ -238,8 +238,14 @@ textarea:focus-visible {
     box-shadow var(--transition-fast);
 }
 
-.segmented-item:hover:not(.is-selected) {
+.segmented-item:hover:not(.is-selected):not(:disabled) {
   color: var(--text-primary);
+}
+
+.segmented-item:disabled {
+  opacity: 0.42;
+  color: var(--text-muted);
+  cursor: not-allowed;
 }
 
 .segmented-item.is-selected {

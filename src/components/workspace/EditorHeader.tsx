@@ -12,6 +12,7 @@ import {
   Search,
   Settings,
   Table,
+  Unlink2,
 } from "lucide-react";
 import type {
   CsvViewMode,
@@ -33,6 +34,7 @@ export interface EditorHeaderProps {
   menuOpen: boolean;
   maximized: boolean;
   viewMode: ViewMode;
+  compareMode?: boolean;
   outlineOpen: boolean;
   jsonViewMode: JsonViewMode;
   csvViewMode: CsvViewMode;
@@ -45,6 +47,7 @@ export interface EditorHeaderProps {
   onOpenSettings: () => void;
   onSave: () => void;
   onMarkdownMode: (mode: ViewMode) => void;
+  onExitCompare?: () => void;
   onToggleOutline: () => void;
   onJsonViewMode: (mode: JsonViewMode) => void;
   onCsvViewMode: (mode: CsvViewMode) => void;
@@ -60,6 +63,7 @@ export function EditorHeader({
   menuOpen,
   maximized,
   viewMode,
+  compareMode = false,
   outlineOpen,
   jsonViewMode,
   csvViewMode,
@@ -72,6 +76,7 @@ export function EditorHeader({
   onOpenSettings,
   onSave,
   onMarkdownMode,
+  onExitCompare,
   onToggleOutline,
   onJsonViewMode,
   onCsvViewMode,
@@ -160,7 +165,9 @@ export function EditorHeader({
             <div className="segmented" role="group" aria-label={t("Markdown 视图模式")}>
               <button
                 type="button"
-                className={`segmented-item ${viewMode === "text" ? "is-selected" : ""}`}
+                className={`segmented-item ${!compareMode && viewMode === "text" ? "is-selected" : ""}`}
+                disabled={compareMode}
+                title={compareMode ? t("分页对比模式下不可切换") : undefined}
                 onClick={() => onMarkdownMode("text")}
               >
                 <Code2 size={13} strokeWidth={1.9} />
@@ -168,7 +175,9 @@ export function EditorHeader({
               </button>
               <button
                 type="button"
-                className={`segmented-item ${viewMode === "split" ? "is-selected" : ""}`}
+                className={`segmented-item ${!compareMode && viewMode === "split" ? "is-selected" : ""}`}
+                disabled={compareMode}
+                title={compareMode ? t("分页对比模式下不可切换") : undefined}
                 onClick={() => onMarkdownMode("split")}
               >
                 <Columns2 size={13} strokeWidth={1.9} />
@@ -176,14 +185,14 @@ export function EditorHeader({
               </button>
               <button
                 type="button"
-                className={`segmented-item ${viewMode === "preview" ? "is-selected" : ""}`}
+                className={`segmented-item ${compareMode || viewMode === "preview" ? "is-selected" : ""}`}
                 onClick={() => onMarkdownMode("preview")}
               >
                 <BookOpen size={13} strokeWidth={1.9} />
                 <span>{t("阅读")}</span>
               </button>
             </div>
-            {viewMode !== "text" && (
+            {!compareMode && viewMode !== "text" && (
               <button
                 type="button"
                 className={`icon-btn ${outlineOpen ? "is-active" : ""}`}
@@ -202,7 +211,9 @@ export function EditorHeader({
           <div className="segmented" role="group" aria-label={t("JSON 工具")}>
             <button
               type="button"
-              className={`segmented-item ${jsonViewMode === "code" ? "is-selected" : ""}`}
+              className={`segmented-item ${!compareMode && jsonViewMode === "code" ? "is-selected" : ""}`}
+              disabled={compareMode}
+              title={compareMode ? t("分页对比模式下不可切换") : undefined}
               onClick={() => onJsonViewMode("code")}
             >
               <Code2 size={13} strokeWidth={1.9} />
@@ -210,7 +221,7 @@ export function EditorHeader({
             </button>
             <button
               type="button"
-              className={`segmented-item ${jsonViewMode === "tree" ? "is-selected" : ""}`}
+              className={`segmented-item ${compareMode || jsonViewMode === "tree" ? "is-selected" : ""}`}
               onClick={() => onJsonViewMode("tree")}
             >
               <FolderTree size={13} strokeWidth={1.9} />
@@ -223,7 +234,7 @@ export function EditorHeader({
           <div className="segmented" role="group" aria-label={t("CSV 工具")}>
             <button
               type="button"
-              className={`segmented-item ${csvViewMode === "table" ? "is-selected" : ""}`}
+              className={`segmented-item ${compareMode || csvViewMode === "table" ? "is-selected" : ""}`}
               onClick={() => onCsvViewMode("table")}
             >
               <Table size={13} strokeWidth={1.9} />
@@ -231,13 +242,27 @@ export function EditorHeader({
             </button>
             <button
               type="button"
-              className={`segmented-item ${csvViewMode === "text" ? "is-selected" : ""}`}
+              className={`segmented-item ${!compareMode && csvViewMode === "text" ? "is-selected" : ""}`}
+              disabled={compareMode}
+              title={compareMode ? t("分页对比模式下不可切换") : undefined}
               onClick={() => onCsvViewMode("text")}
             >
               <Code2 size={13} strokeWidth={1.9} />
               <span>{t("源码")}</span>
             </button>
           </div>
+        )}
+
+        {compareMode && onExitCompare && (
+          <button
+            type="button"
+            className="tool-btn"
+            title={t("取消分页对比")}
+            onClick={onExitCompare}
+          >
+            <Unlink2 size={13} strokeWidth={1.9} />
+            <span>{t("退出对比")}</span>
+          </button>
         )}
 
         {currentPath && (
