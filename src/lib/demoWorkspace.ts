@@ -49,7 +49,7 @@ export function greet(theme: "light" | "paper" | "dark") {
     JSON.stringify(
       {
         app: "Folio",
-        version: "0.4.0",
+        version: "0.4.1",
         appearance: {
           themes: ["light", "paper", "dark", "system"],
           defaultTheme: "system",

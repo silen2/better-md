@@ -1,7 +1,7 @@
 [package]
 name = "folio"
-version = "0.4.0"
-description = "Local document reader and editor"
+version = "0.4.1"
+description = "轻量化的md、text、csv和json阅读器"
 edition = "2021"
 
 [build-dependencies]

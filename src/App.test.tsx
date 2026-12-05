@@ -133,4 +133,63 @@ describe("App end-to-end workspace flows", () => {
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(screen.getByText(/当前工作区文件夹不存在或已被删除/)).toBeInTheDocument();
   });
+
+  it("closes the desktop window via destroy() cleanly and guards unsaved edits on close", async () => {
+    const destroy = vi.fn().mockResolvedValue(undefined);
+    const close = vi.fn().mockResolvedValue(undefined);
+    const mockWin = {
+      isMaximized: vi.fn().mockResolvedValue(false),
+      onResized: vi.fn().mockResolvedValue(() => {}),
+      onCloseRequested: vi.fn().mockResolvedValue(() => {}),
+      onDragDropEvent: vi.fn().mockResolvedValue(() => {}),
+      setTitle: vi.fn().mockResolvedValue(undefined),
+      destroy,
+      close,
+    };
+
+    const runtimeSpy = vi.spyOn(desktop, "isDesktopRuntime").mockReturnValue(true);
+    const winSpy = vi.spyOn(desktop, "currentDesktopWindow").mockReturnValue(mockWin as never);
+    const startupSpy = vi.spyOn(desktop, "getStartupFile").mockResolvedValue(null);
+    const filterSpy = vi.spyOn(desktop, "filterExistingDirectories").mockResolvedValue([]);
+    const scanSpy = vi.spyOn(desktop, "scanWorkspace").mockResolvedValue([
+      {
+        name: "note.md",
+        path: "D:\\ws\\note.md",
+        is_dir: false,
+        extension: "md",
+      },
+    ]);
+    const readSpy = vi.spyOn(desktop, "readTextFile").mockResolvedValue("# Clean doc");
+
+    try {
+      window.history.pushState({}, "", "/?workspace=D%3A%5Cws&file=D%3A%5Cws%5Cnote.md");
+      render(<App />);
+
+      await waitFor(() => {
+        expect(screen.getByLabelText("文件编辑器")).toBeInTheDocument();
+      });
+
+      // Clean state: clicking top-right close button immediately destroys the window
+      fireEvent.click(screen.getByRole("button", { name: "关闭窗口" }));
+      expect(destroy).toHaveBeenCalledTimes(1);
+
+      // Dirty state: clicking close opens unsaved confirmation dialog first
+      fireEvent.change(screen.getByLabelText("文件编辑器"), {
+        target: { value: "# Unsaved edit" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "关闭窗口" }));
+      expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+      expect(destroy).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(screen.getByRole("button", { name: "不保存并关闭" }));
+      expect(destroy).toHaveBeenCalledTimes(2);
+    } finally {
+      runtimeSpy.mockRestore();
+      winSpy.mockRestore();
+      startupSpy.mockRestore();
+      filterSpy.mockRestore();
+      scanSpy.mockRestore();
+      readSpy.mockRestore();
+    }
+  });
 });

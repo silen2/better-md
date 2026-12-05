@@ -1,7 +1,8 @@
 {
   "name": "folio",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.4.1",
+  "description": "轻量化的md、text、csv和json阅读器",
   "type": "module",
   "scripts": {
     "dev": "vite",

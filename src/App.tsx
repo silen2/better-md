@@ -335,6 +335,7 @@ export function App() {
 
   useEffect(() => {
     if (!isDesktopRuntime()) return;
+    let active = true;
     let unlisten: (() => void) | undefined;
     void currentDesktopWindow()
       .onCloseRequested((event) => {
@@ -343,9 +344,13 @@ export function App() {
         setPendingAction({ type: "close-window" });
       })
       .then((stop) => {
-        unlisten = stop;
+        if (!active) stop();
+        else unlisten = stop;
       });
-    return () => unlisten?.();
+    return () => {
+      active = false;
+      unlisten?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -631,7 +636,8 @@ export function App() {
   const finishCloseWindow = useCallback(() => {
     if (!isDesktopRuntime()) return;
     allowNativeClose.current = true;
-    void currentDesktopWindow().close();
+    const win = currentDesktopWindow();
+    void win.destroy().catch(() => win.close());
   }, []);
 
   const requestCloseWindow = useCallback(() => {
